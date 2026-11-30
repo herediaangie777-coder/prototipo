@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { Ic, P, Field, Modal, ConfirmModal, Pagination, SearchBar, FilterPopover, EditBtn } from '@/components/shared'
+import { Ic, P, Field, Modal, ConfirmModal, Pagination, SearchBar, FilterPopover, EditBtn, TrashBtn, ViewBtn } from '@/components/shared'
 import { useToast } from '@/components/toast'
 import { api, isApiMode } from '@/data/services/api'
 import { useAuth } from '@/data/services/authContext'
@@ -327,9 +327,9 @@ export function ComprasPage() {
                     <td>{cop2(c.total_compra)}</td>
                     <td><span className={`badge ${c.estado ? 'badge-green' : 'badge-red'}`}>{c.estado ? 'Recibida' : 'Anulada'}</span></td>
                     <td><div className="actions">
-                      {canView && <button className="btn-ghost" title="Ver detalle" onClick={() => openDetail(c)}><Ic d={P.eye} size={15} /></button>}
+                      {canView && <ViewBtn onClick={() => openDetail(c)} />}
                       {canUpdate && Boolean(c.estado) && <EditBtn onClick={() => openEdit(c)} />}
-                      {canDelete && <button className="btn-ghost" title="Eliminar" onClick={() => setConfirmDel(c)}><Ic d={P.trash} size={15} /></button>}
+                      {canDelete && Boolean(c.estado) && <TrashBtn title="Eliminar compra" onClick={() => setConfirmDel(c)} />}
                     </div></td>
                   </tr>
                 ))}

@@ -711,10 +711,12 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
                             {canView && <ViewBtn onClick={() => openDetail(row)} />}
                             {canUpdate && row.estado === 'En proceso' && <EditBtn onClick={() => openEdit(row)} />}
                             {canFreeze && row.estado === 'En proceso' && (
-                              <button className="btn-ghost" onClick={() => openProductionFreeze(row)}>Congelar</button>
+                              <button type="button" className="action-freeze semantic-action" title="Congelar producción" aria-label="Congelar producción" onClick={() => openProductionFreeze(row)}>
+                                <Ic d={P.package} size={16} />
+                              </button>
                             )}
                             {canAnular && row.estado === 'En proceso' && (
-                              <button className="btn-ghost" onClick={() => setProductionCancel(row)}>Anular</button>
+                              <TrashBtn title="Anular producción" onClick={() => setProductionCancel(row)} />
                             )}
                           </>
                         ) : (

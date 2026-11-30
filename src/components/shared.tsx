@@ -108,15 +108,17 @@ export function Pagination({ page, total, pageSize = 10, onPageChange }: {
 // ── Toggle Switch ────────────────────────────────────────────────────────────
 export function Toggle({ active, onChange }: { active: boolean; onChange: () => void }) {
   return (
-    <div className="toggle-wrap">
-      <span className="toggle-label" style={{ color: active ? 'var(--active-text)' : 'var(--inactive-text)' }}>
-        {active ? 'Activo' : 'Inactivo'}
-      </span>
-      <div className="toggle-track" style={{ background: active ? 'var(--active)' : 'var(--inactive)' }}
-        onClick={onChange}>
-        <div className="toggle-thumb" style={{ left: active ? 25 : 3 }} />
-      </div>
-    </div>
+    <button
+      type="button"
+      className="toggle-track"
+      role="switch"
+      aria-checked={active}
+      aria-label={`Estado ${active ? 'activo' : 'inactivo'}`}
+      style={{ background: active ? 'var(--active)' : 'var(--inactive)' }}
+      onClick={onChange}
+    >
+      <span className="toggle-thumb" style={{ left: active ? 25 : 3 }} />
+    </button>
   )
 }
 

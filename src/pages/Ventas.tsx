@@ -377,9 +377,7 @@ export function VentasPage() {
                           {canView && <ViewBtn onClick={() => openDetail(v)} />}
                           {canUpdate && Boolean(v.estado) && <EditBtn onClick={() => openEditSale(v)} />}
                           {canAnular && Boolean(v.estado) && (
-                            <button className="btn-ghost" title="Anular venta" style={{ color: 'var(--action-trash)' }} onClick={() => { setAnularRow(v); setMotivo('') }}>
-                              <Ic d={P.ban} size={15} /> <span>Anular venta</span>
-                            </button>
+                            <TrashBtn title="Anular venta" onClick={() => { setAnularRow(v); setMotivo('') }} />
                           )}
                         </div>
                       </td>
