@@ -19,6 +19,8 @@
    ```
    Para una base existente, aplica únicamente las migraciones pendientes en orden cronológico; para esta versión:
    ```bash
+   psql "$DATABASE_URL" -f db/migrations/2026_11_27_production_pack_estimate.sql
+   psql "$DATABASE_URL" -f db/migrations/2026_11_30_production_estimation_columns.sql
    psql "$DATABASE_URL" -f db/migrations/2026_11_30_production_actions_and_filter_index.sql
    psql "$DATABASE_URL" -f db/migrations/2026_11_30_remove_purchase_export_permission.sql
    psql "$DATABASE_URL" -f db/migrations/2026_11_30_sales_edit_permission.sql
