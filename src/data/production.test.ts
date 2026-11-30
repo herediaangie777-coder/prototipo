@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { estimateFrozenBags, sameCaliberName, validateProductionSourceLot } from './production'
+import {
+  estimateFrozenBags,
+  isActiveValue,
+  isFrozenPresentation,
+  resolveCaliberId,
+  resolveCaliberName,
+  sameCaliberName,
+  validateProductionSourceLot,
+} from './production'
 
 describe('estimateFrozenBags', () => {
   it('estimates whole packs from net kilos and the selected presentation weight', () => {
@@ -47,6 +55,33 @@ describe('estimateFrozenBags', () => {
         .toContain('fecha de vencimiento inválida')
       expect(validateProductionSourceLot({ ...validLot, id_detalle_compra: null, id_detalle_produccion: 7 }, categories, '2026-12-01').eligible)
         .toBe(false)
+    })
+  })
+
+  describe('production presentation options', () => {
+    it('recognizes active frozen products with normalized or nested type data', () => {
+      expect(isFrozenPresentation({
+        tipo_producto: { nombre: ' CONGELADA ' },
+        peso_unidad_kg: '1.000',
+      })).toBe(true)
+      expect(isFrozenPresentation({
+        tipo_producto: 'Fresa Congelada',
+        peso_unidad_kg: 0.5,
+      })).toBe(true)
+      expect(isFrozenPresentation({ tipo_producto: 'Fresca', peso_unidad_kg: null })).toBe(false)
+      expect(isActiveValue({ estado: ' ACTIVO ' })).toBe(true)
+      expect(isActiveValue('false')).toBe(false)
+    })
+
+    it('resolves a nested category by ID or normalized caliber name', () => {
+      const categories = [{ id_categoria: 4, nombre_categoria: 'Jumbo' }]
+      const byId = { category: { id: '4', name: ' Jumbo ' } }
+      const byName = { categoria: ' jumbo ' }
+
+      expect(resolveCaliberId(byId, categories)).toBe(4)
+      expect(resolveCaliberId(byName, categories)).toBe(4)
+      expect(resolveCaliberName(byId, categories)).toBe(' Jumbo ')
+      expect(sameCaliberName(resolveCaliberName(byName, categories), 'Jumbo')).toBe(true)
     })
   })
 

@@ -18,7 +18,16 @@ import { api, isApiMode } from '@/data/services/api'
 import { useAuth } from '@/data/services/authContext'
 import { formatDate, productoNombre as buildProductName } from '@/data/format'
 import { localDateString } from '@/data/dates'
-import { estimateFrozenBags, normalizeCaliberName, sameCaliberName, validateProductionSourceLot } from '@/data/production'
+import {
+  estimateFrozenBags,
+  isActiveValue,
+  isFrozenPresentation,
+  normalizeCaliberName,
+  resolveCaliberId,
+  resolveCaliberName,
+  sameCaliberName,
+  validateProductionSourceLot,
+} from '@/data/production'
 import { ProductImage, safeImageUrl } from '@/components/ProductImage'
 import type { ResourceConfig, SubResourceConfig, ColumnConfig, FieldConfig, DetailFieldConfig, Row } from '@/modules/resources'
 import { CLIENTE_GENERAL_DOC, normalizeProductionStatus } from '@/modules/resources'
@@ -116,22 +125,31 @@ async function loadFkField(
   let filteredItems = items
   const warnings: string[] = []
   if (isProductionSourceLot) {
-    const categoryIds = new Set(categoryRows.map(category => Number(category.id_categoria)))
+    const categoryIds = new Set(categoryRows
+      .map(category => resolveCaliberId(category, categoryRows))
+      .filter((id): id is number => id !== null))
     filteredItems = []
     items.forEach(item => {
-      const validation = validateProductionSourceLot(item, categoryIds, localDateString())
+      const idCategoria = resolveCaliberId(item, categoryRows)
+      const nombreCategoria = resolveCaliberName(item, categoryRows)
+      const enrichedItem = {
+        ...item,
+        ...(idCategoria === null ? {} : { id_categoria: idCategoria }),
+        ...(nombreCategoria === undefined ? {} : { nombre_categoria: nombreCategoria }),
+      }
+      const validation = validateProductionSourceLot(enrichedItem, categoryIds, localDateString())
       if (validation.eligible) {
-        filteredItems.push(item)
+        filteredItems.push(enrichedItem)
       } else if (validation.dataIssue) {
         warnings.push(validation.dataIssue)
       }
     })
   } else if (field.key === 'id_producto_resultado') {
-    filteredItems = items.filter(item => item.tipo_producto === 'Congelada' && Number(item.peso_unidad_kg) > 0)
+    filteredItems = items.filter(isFrozenPresentation)
   }
   const options = filteredItems.map(item => {
-    const category = categoryRows.find(row => Number(row.id_categoria) === Number(item.id_categoria))
-    const optionData = { ...item, nombre_categoria: category?.nombre_categoria }
+    const nombreCategoria = resolveCaliberName(item, categoryRows)
+    const optionData = nombreCategoria === undefined ? item : { ...item, nombre_categoria: nombreCategoria }
     return {
       value: item[field.fkValueKey!] as string | number,
       data: optionData,
@@ -866,7 +884,7 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
                         if (field.key === 'id_producto_resultado') {
                           const currentSelection = modal === 'edit'
                             && String(option.value) === String(values.id_producto_resultado ?? '')
-                          return (Boolean(option.data?.estado) || currentSelection)
+                          return (isActiveValue(option.data?.estado) || currentSelection)
                             && (currentSelection || (selectedSourceCaliber !== ''
                               && sameCaliberName(selectedSourceLot?.nombre_categoria, option.data?.nombre_categoria)))
                         }

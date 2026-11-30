@@ -24,6 +24,16 @@ function normalizeCaliberName(value) {
   return String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase()
 }
 
+function normalizeProductType(value) {
+  return String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase()
+}
+
+function isActive(value) {
+  if (typeof value === 'boolean') return value
+  if (typeof value === 'number') return value === 1
+  return ['true', 't', '1', 'activo', 'active'].includes(String(value ?? '').trim().toLowerCase())
+}
+
 function estimatedUnits(quantityKg, lossKg, packWeightKg) {
   const netMilliKg = Math.round((Number(quantityKg) - Number(lossKg)) * 1000)
   const packMilliKg = Math.round(Number(packWeightKg) * 1000)
@@ -105,7 +115,8 @@ export async function createProduction(request, response, next) {
       await rollback(client)
       return badRequest(response, `La categoría del producto ${source.id_producto_origen} asociado al lote no tiene un nombre de calibre válido.`)
     }
-    if (source.tipo_producto !== 'Fresca' || source.unidad_medida !== 'kg') {
+    if (normalizeProductType(source.tipo_producto) !== 'fresca'
+      || normalizeProductType(source.unidad_medida) !== 'kg') {
       await rollback(client)
       return badRequest(response, `El producto ${source.id_producto_origen} asociado al lote no es fresa fresca por kilogramo.`)
     }
@@ -142,7 +153,7 @@ export async function createProduction(request, response, next) {
     }
 
     const outputProduct = productResult.rows[0]
-    if (outputProduct.tipo_producto !== 'Congelada' || !outputProduct.estado) {
+    if (normalizeProductType(outputProduct.tipo_producto) !== 'congelada' || !isActive(outputProduct.estado)) {
       await rollback(client)
       return badRequest(response, 'Seleccione una presentación congelada activa.')
     }
@@ -275,8 +286,8 @@ export async function updateProduction(request, response, next) {
       return badRequest(response, 'La presentación congelada seleccionada no existe.')
     }
     const outputProduct = productResult.rows[0]
-    if (outputProduct.tipo_producto !== 'Congelada'
-      || (!outputProduct.estado && nextProductId !== Number(order.id_producto))) {
+    if (normalizeProductType(outputProduct.tipo_producto) !== 'congelada'
+      || (!isActive(outputProduct.estado) && nextProductId !== Number(order.id_producto))) {
       await rollback(client)
       return badRequest(response, 'Seleccione una presentación congelada activa.')
     }
@@ -386,7 +397,7 @@ export async function freezeProduction(request, response, next) {
 
     const outputMilliKg = Number(unidades_obtenidas) * Math.round(Number(order.peso_unidad_kg) * 1000)
     const processMilliKg = Math.round(Number(order.cantidad_a_procesar) * 1000)
-    if (order.tipo_producto !== 'Congelada' || outputMilliKg > processMilliKg) {
+    if (normalizeProductType(order.tipo_producto) !== 'congelada' || outputMilliKg > processMilliKg) {
       await rollback(client)
       return badRequest(response, 'Los kilos resultantes no pueden superar los kilos de fresa fresca procesados.')
     }
