@@ -799,7 +799,20 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
                   <tr key={rowKey} className={highlightedId === row[config.key] ? 'row-highlight' : undefined}>
                     {config.columns.map(col => (
                       <td key={col.key} data-label={col.label} className={col.key === 'estado' ? 'state-column' : undefined}>
-                        {col.key === 'estado' && col.type === 'boolean' ? (
+                        {config.endpoint === 'produccion' && col.key === 'estado'
+                          && col.type === 'estado-produccion' && canFreeze && productionStatus === 'En proceso' ? (
+                          <select
+                            className="badge badge-amber production-status-select"
+                            aria-label={`Cambiar estado de la orden ${String(row.id_produccion)}`}
+                            value="En proceso"
+                            onChange={event => {
+                              if (event.target.value === 'Finalizada') void openProductionFreeze(row)
+                            }}
+                          >
+                            <option value="En proceso">En proceso</option>
+                            <option value="Finalizada">Finalizada</option>
+                          </select>
+                        ) : col.key === 'estado' && col.type === 'boolean' ? (
                           <div className="table-state-control">
                             <Toggle
                               active={Boolean(row.estado)}
@@ -816,19 +829,6 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
                           <>
                             {canView && <ViewBtn onClick={() => openDetail(row)} />}
                             {canUpdate && productionStatus === 'En proceso' && <EditBtn onClick={() => openEdit(row)} />}
-                            {canFreeze && productionStatus === 'En proceso' && (
-                              <button
-                                type="button"
-                                className="action-finish semantic-action"
-                                title="Finalizar orden"
-                                aria-label="Finalizar orden"
-                                style={{ width: 'auto', flex: '0 0 auto', gap: 5, padding: '0 9px' }}
-                                onClick={() => openProductionFreeze(row)}
-                              >
-                                <Ic d={P.check} size={16} />
-                                <span>Finalizar</span>
-                              </button>
-                            )}
                             {canAnular && productionStatus === 'En proceso' && (
                               <TrashBtn title="Anular producción" onClick={() => setProductionCancel(row)} />
                             )}

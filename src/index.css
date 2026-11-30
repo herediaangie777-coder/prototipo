@@ -334,6 +334,20 @@ h1,h2,h3,h4,h5,h6 { font-family: 'Outfit', sans-serif; }
 .badge-blue  { background: var(--info-bg); color: var(--info-text); }
 .badge-amber { background: var(--amber-light);  color: var(--amber-text); }
 .badge-neutral { background: var(--surface-subtle); color: var(--text-muted); }
+.production-status-select {
+  border: 0;
+  padding-right: 22px;
+  color: var(--amber-text);
+  background-color: var(--amber-light);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.production-status-select:focus-visible {
+  outline: 2px solid var(--amber-text);
+  outline-offset: 2px;
+}
 
 /* ── Modal ─────────────────────────────────────────────────────── */
 .modal-backdrop {
