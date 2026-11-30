@@ -933,11 +933,13 @@ h1,h2,h3,h4,h5,h6 { font-family: 'Outfit', sans-serif; }
 }
 @media print {
   @page { margin: 12mm; }
-  body * { visibility: hidden !important; }
+  html, body { width: 100%; height: auto !important; min-height: 0 !important; margin: 0 !important; overflow: visible !important; }
+  body *:not(:has(.ticket-print)):not(.ticket-print *) { display: none !important; }
+  body *:has(.ticket-print), .ticket-print, .ticket-print * { height: auto !important; max-height: none !important; overflow: visible !important; }
   .ticket-print, .ticket-print * { visibility: visible !important; }
-  .ticket-print { position: fixed; inset: 0; width: 100%; color: var(--text); background: var(--card); }
+  .ticket-print { display: block !important; position: static !important; inset: auto !important; width: 100% !important; max-width: none !important; margin: 0 auto !important; color: var(--text); background: var(--card); }
   .ticket-print ~ .modal-actions { display: none !important; }
-  .modal-backdrop, .modal-box { position: static !important; width: 100% !important; max-height: none !important; padding: 0 !important; overflow: visible !important; border: 0 !important; box-shadow: none !important; background: transparent !important; }
+  .modal-backdrop:has(.ticket-print), .modal-box:has(.ticket-print) { display: block !important; position: static !important; inset: auto !important; width: 100% !important; height: auto !important; max-height: none !important; padding: 0 !important; margin: 0 !important; overflow: visible !important; border: 0 !important; box-shadow: none !important; background: transparent !important; }
 }
 @media (max-width: 420px) {
   .page-toolbar { justify-content: stretch; }

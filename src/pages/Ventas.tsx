@@ -6,6 +6,7 @@ import { useAuth } from '@/data/services/authContext'
 import type { Row } from '@/modules/resources'
 import { formatDate, productoNombre } from '@/data/format'
 import { ProductImage } from '@/components/ProductImage'
+import { buildSaleReceiptHtml } from './saleReceipt'
 
 interface OrderItem {
   id_producto: number
@@ -76,7 +77,6 @@ export function VentasPage() {
   const [detailPagos, setDetailPagos] = useState<Row[]>([])
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError] = useState('')
-  const [printAfterDetail, setPrintAfterDetail] = useState(false)
   const [editingSale, setEditingSale] = useState<Row | null>(null)
 
   // Anular venta
@@ -128,21 +128,12 @@ export function VentasPage() {
 
   useEffect(() => { loadData() }, [loadData])
   useEffect(() => { if (view === 'historial') loadVentas() }, [view, loadVentas])
-  useEffect(() => {
-    if (!printAfterDetail || detailLoading || detailError) return
-    const frame = window.requestAnimationFrame(() => {
-      window.print()
-      setPrintAfterDetail(false)
-    })
-    return () => window.cancelAnimationFrame(frame)
-  }, [printAfterDetail, detailLoading, detailError])
 
   // ── Open detail ────────────────────────────────────────────────────────────
-  const openDetail = async (row: Row, printTicket = false) => {
+  const openDetail = async (row: Row) => {
     setDetailRow(row)
     setDetailLoading(true)
     setDetailError('')
-    setPrintAfterDetail(printTicket)
     try {
       const [lines, pagos] = await Promise.all([
         api.list<Row>('detalle_venta', { id_venta: String(row.id_venta) }),
@@ -154,10 +145,71 @@ export function VentasPage() {
       setDetailLines([])
       setDetailPagos([])
       setDetailError(message)
-      setPrintAfterDetail(false)
       toast('error', 'No se pudo cargar el detalle', message)
     }
     finally { setDetailLoading(false) }
+  }
+
+  const printSale = async (row: Row, existingLines?: Row[], existingPayments?: Row[]) => {
+    const printWindow = window.open('', '_blank')
+    if (!printWindow) {
+      toast('error', 'No se pudo abrir el comprobante', 'Permita las ventanas emergentes para imprimir la venta.')
+      return
+    }
+
+    printWindow.opener = null
+    try {
+      const [lines, pagos] = existingLines && existingPayments
+        ? [existingLines, existingPayments]
+        : await Promise.all([
+          api.list<Row>('detalle_venta', { id_venta: String(row.id_venta) }),
+          api.list<Row>('pagos_venta', { id_venta: String(row.id_venta) }),
+        ])
+      const subtotal = lines.reduce((sum, line) => sum + Number(line.cantidad) * Number(line.precio_unitario), 0)
+      const receiptHtml = buildSaleReceiptHtml({
+        businessName: 'Fresas del Oriente',
+        saleNumber: `V-${String(row.id_venta).padStart(4, '0')}`,
+        date: formatDate(row.fecha_venta),
+        customer: String(clientes.find(client => String(client.numero_documento) === String(row.numero_documento))?.nombre_cliente ?? '—'),
+        customerDocument: String(row.numero_documento ?? '—'),
+        status: row.estado ? 'Registrada' : 'Anulada',
+        subtotal: cop(subtotal),
+        discount: cop(Number(row.descuento_total) || 0),
+        tax: cop(Number(row.iva) || 0),
+        total: cop(Number(row.total_pagar) || 0),
+        cancellationReason: row.motivo_anulacion == null ? '' : String(row.motivo_anulacion),
+        items: lines.map(line => {
+          const product = productos.find(item => Number(item.id_producto) === Number(line.id_producto))
+          return {
+            product: product
+              ? productoNombre(product, categorias)
+              : `Producto ${String(line.id_producto)}`,
+            lot: line.id_lote == null ? 'Lote —' : `Lote #${String(line.id_lote)}`,
+            quantity: Number(line.cantidad).toLocaleString('es-CO'),
+            unit: String(line.unidad_medida ?? ''),
+            unitPrice: cop(Number(line.precio_unitario) || 0),
+            subtotal: cop(Number(line.cantidad) * Number(line.precio_unitario)),
+          }
+        }),
+        payments: pagos.map(payment => ({
+          method: String(payment.metodo_pago ?? '—'),
+          amount: cop(Number(payment.monto_recibido) || 0),
+          reference: String(payment.referencia ?? '—'),
+        })),
+      })
+
+      printWindow.document.open()
+      printWindow.document.write(receiptHtml)
+      printWindow.document.close()
+      window.setTimeout(() => {
+        if (printWindow.closed) return
+        printWindow.focus()
+        printWindow.print()
+      }, 250)
+    } catch (err) {
+      printWindow.close()
+      toast('error', 'No se pudo generar el comprobante', err instanceof Error ? err.message : 'Error al cargar los datos de la venta.')
+    }
   }
 
   const openEditSale = async (row: Row) => {
@@ -395,7 +447,7 @@ export function VentasPage() {
                       <td>
                         <div className="actions">
                           {canView && <ViewBtn onClick={() => openDetail(v)} />}
-                          {canView && <PrintBtn onClick={() => openDetail(v, true)} />}
+                          {canView && <PrintBtn onClick={() => printSale(v)} />}
                           {canUpdate && Boolean(v.estado) && <EditBtn onClick={() => openEditSale(v)} />}
                           {canAnular && Boolean(v.estado) && (
                             <TrashBtn title="Anular venta" onClick={() => { setAnularRow(v); setMotivo('') }} />
@@ -413,10 +465,10 @@ export function VentasPage() {
         )}
 
         {/* ── Detail modal (read-only) ──────────────────────────────────────── */}
-        <Modal open={!!detailRow} title={`Detalle — Venta V-${String(detailRow?.id_venta ?? '').padStart(4, '0')}`} onClose={() => { setDetailRow(null); setPrintAfterDetail(false) }} wide>
+        <Modal open={!!detailRow} title={`Detalle — Venta V-${String(detailRow?.id_venta ?? '').padStart(4, '0')}`} onClose={() => setDetailRow(null)} wide>
           {detailRow && (
             <>
-              <div className="ticket-print">
+              <div className="sale-detail-content">
                 <header className="ticket-header">
                   <strong>Fresas del Oriente</strong>
                   <span>Comprobante de venta V-{String(detailRow.id_venta).padStart(4, '0')}</span>
@@ -483,8 +535,8 @@ export function VentasPage() {
                 )}
               </div>
               <div className="modal-actions">
-                {canView && <button className="btn-secondary" onClick={() => window.print()}>Imprimir comprobante</button>}
-                <button className="btn-primary" onClick={() => { setDetailRow(null); setPrintAfterDetail(false) }}>Cerrar</button>
+                {canView && <button className="btn-secondary" disabled={detailLoading || Boolean(detailError)} onClick={() => printSale(detailRow, detailLines, detailPagos)}>Imprimir comprobante</button>}
+                <button className="btn-primary" onClick={() => setDetailRow(null)}>Cerrar</button>
               </div>
             </>
           )}

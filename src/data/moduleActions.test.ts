@@ -45,6 +45,7 @@ describe('role privilege definitions', () => {
     expect(canModuleAction(seed, 3, 'Producción', 'Editar')).toBe(true)
     expect(canModuleAction(seed, 3, 'Producción', 'Congelar')).toBe(true)
     expect(canModuleAction(seed, 3, 'Producción', 'Anular')).toBe(true)
+    expect(moduleActions.Producción).not.toContain('Eliminar')
     expect(seed.privilegios.find(privilege => privilege.nombre_privilegio === 'Anular')?.id_privilegio)
       .not.toBe(seed.privilegios.find(privilege => privilege.nombre_privilegio === 'Eliminar')?.id_privilegio)
   })
