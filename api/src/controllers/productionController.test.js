@@ -4,7 +4,7 @@ const { pool } = vi.hoisted(() => ({ pool: { connect: vi.fn() } }))
 
 vi.mock('../config/db.js', () => ({ pool }))
 
-import { createProduction, freezeProduction, updateProduction } from './productionController.js'
+import { createProduction, deleteProduction, freezeProduction, updateProduction } from './productionController.js'
 
 function createResponse() {
   const response = {
@@ -177,6 +177,57 @@ describe('productionController', () => {
 
     expect(response.status).toHaveBeenCalledWith(400)
     expect(response.json.mock.calls[0][0].error).toContain('no tiene un producto asociado válido')
+    expect(client.query).toHaveBeenCalledWith('ROLLBACK')
+  })
+
+  it('deletes an in-process order transactionally and restores its reserved source kilos', async () => {
+    client.query.mockImplementation(async (sql) => {
+      if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql)) return { rowCount: null, rows: [] }
+      if (sql.includes('SELECT id_produccion, id_lote_origen')) {
+        return {
+          rowCount: 1,
+          rows: [{ id_produccion: 11, id_lote_origen: 7, cantidad_a_procesar: '10.00', estado: 'En proceso' }],
+        }
+      }
+      if (sql.includes('SELECT id_lote FROM public.lotes WHERE')) return { rowCount: 1, rows: [{ id_lote: 7 }] }
+      if (sql.includes('SELECT l.id_lote')) return { rowCount: 0, rows: [] }
+      if (sql.includes('UPDATE public.lotes')) return { rowCount: 1, rows: [] }
+      if (sql.includes('DELETE FROM public.detalle_produccion')) return { rowCount: 1, rows: [] }
+      if (sql.includes('DELETE FROM public.produccion')) return { rowCount: 1, rows: [{ id_produccion: 11 }] }
+      throw new Error(`Unexpected SQL: ${sql}`)
+    })
+    const response = createResponse()
+
+    await deleteProduction({ params: { id: '11' } }, response, vi.fn())
+
+    expect(client.query).toHaveBeenCalledWith(
+      expect.stringContaining('SET cantidad_disponible = cantidad_disponible + $1'),
+      ['10.00', 7]
+    )
+    expect(client.query).toHaveBeenCalledWith(
+      'DELETE FROM public.detalle_produccion WHERE id_produccion = $1',
+      ['11']
+    )
+    expect(client.query).toHaveBeenCalledWith('COMMIT')
+    expect(response.status).toHaveBeenCalledWith(200)
+    expect(client.release).toHaveBeenCalledOnce()
+  })
+
+  it('preserves finalized production history and does not change inventory on delete', async () => {
+    client.query
+      .mockResolvedValueOnce({ rowCount: null, rows: [] })
+      .mockResolvedValueOnce({
+        rowCount: 1,
+        rows: [{ id_produccion: 11, id_lote_origen: 7, cantidad_a_procesar: '10.00', estado: 'Finalizada' }],
+      })
+      .mockResolvedValueOnce({ rowCount: null, rows: [] })
+    const response = createResponse()
+
+    await deleteProduction({ params: { id: '11' } }, response, vi.fn())
+
+    expect(response.status).toHaveBeenCalledWith(409)
+    expect(response.json.mock.calls[0][0].error).toContain('finalizadas o anuladas')
+    expect(client.query.mock.calls.some(([sql]) => sql.includes('UPDATE public.lotes'))).toBe(false)
     expect(client.query).toHaveBeenCalledWith('ROLLBACK')
   })
 

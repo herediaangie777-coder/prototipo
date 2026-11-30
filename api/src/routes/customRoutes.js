@@ -11,6 +11,7 @@ import {
 import {
   cancelProduction,
   createProduction,
+  deleteProduction,
   freezeProduction,
   updateProduction,
 } from '../controllers/productionController.js'
@@ -33,6 +34,7 @@ customRouter.put('/ventas/:id', updateSale)
 customRouter.post('/ventas/:id/anular', cancelSale)
 customRouter.post('/produccion', createProduction)
 customRouter.put('/produccion/:id', updateProduction)
+customRouter.delete('/produccion/:id', deleteProduction)
 customRouter.post('/produccion/:id/congelar', freezeProduction)
 customRouter.post('/produccion/:id/anular', cancelProduction)
 

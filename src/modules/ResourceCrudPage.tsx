@@ -514,7 +514,13 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
     const id = row[config.key] as string | number
     try {
       await api.remove(config.endpoint, id)
-      toast('success', `${config.singular} eliminado`, 'El registro fue eliminado correctamente.')
+      toast(
+        'success',
+        config.endpoint === 'produccion' ? 'Orden de producción eliminada' : `${config.singular} eliminado`,
+        config.endpoint === 'produccion'
+          ? 'Los kilos reservados fueron devueltos al lote fresco de origen.'
+          : 'El registro fue eliminado correctamente.',
+      )
       loadData()
     } catch (err) {
       toast('error', 'No se pudo eliminar', err instanceof Error ? err.message : 'Error')
@@ -799,6 +805,9 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
                             )}
                             {canAnular && productionStatus === 'En proceso' && (
                               <TrashBtn title="Anular producción" onClick={() => setProductionCancel(row)} />
+                            )}
+                            {canDelete && productionStatus === 'En proceso' && (
+                              <TrashBtn title="Eliminar orden de producción" onClick={() => setConfirmDelete(row)} />
                             )}
                           </>
                         ) : (
@@ -1166,7 +1175,16 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
       </Modal>
 
       {/* ── Confirm modals ──────────────────────────────────────────────────── */}
-      <ConfirmModal open={!!confirmDelete} title={`¿Eliminar ${config.singular}?`} message="Esta acción no se puede deshacer." actionLabel="Eliminar" onCancel={() => setConfirmDelete(null)} onConfirm={() => confirmDelete && deleteResource(confirmDelete)} />
+      <ConfirmModal
+        open={!!confirmDelete}
+        title={config.endpoint === 'produccion' ? '¿Eliminar esta orden de producción?' : `¿Eliminar ${config.singular}?`}
+        message={config.endpoint === 'produccion'
+          ? 'Solo se pueden eliminar órdenes en proceso. Los kilos reservados se devolverán al lote fresco de origen.'
+          : 'Esta acción no se puede deshacer.'}
+        actionLabel="Eliminar"
+        onCancel={() => setConfirmDelete(null)}
+        onConfirm={() => confirmDelete && deleteResource(confirmDelete)}
+      />
       <ConfirmModal open={!!subConfirmDelete} title={`¿Eliminar ${subConfirmDelete?.sub.singular ?? ''}?`} message="Esta acción no se puede deshacer." actionLabel="Eliminar" onCancel={() => setSubConfirmDelete(null)} onConfirm={handleSubDelete} />
       <ConfirmModal
         open={!!productionCancel}

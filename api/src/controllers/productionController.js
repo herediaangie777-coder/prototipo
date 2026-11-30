@@ -432,6 +432,76 @@ export async function freezeProduction(request, response, next) {
   }
 }
 
+export async function deleteProduction(request, response, next) {
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    const orderResult = await client.query(
+      `SELECT id_produccion, id_lote_origen, cantidad_a_procesar, estado
+       FROM public.produccion
+       WHERE id_produccion = $1
+       FOR UPDATE`,
+      [request.params.id]
+    )
+    if (orderResult.rowCount === 0) {
+      await rollback(client)
+      return response.status(404).json({ error: 'Orden de producción no encontrada.' })
+    }
+
+    const order = orderResult.rows[0]
+    if (order.estado !== 'En proceso') {
+      await rollback(client)
+      return response.status(409).json({ error: 'Solo se pueden eliminar órdenes de producción en proceso. Las órdenes finalizadas o anuladas deben conservar su historial.' })
+    }
+
+    const sourceLotResult = await client.query(
+      'SELECT id_lote FROM public.lotes WHERE id_lote = $1 FOR UPDATE',
+      [order.id_lote_origen]
+    )
+    if (sourceLotResult.rowCount === 0) {
+      await rollback(client)
+      return response.status(409).json({ error: 'No se puede eliminar la orden porque no se encontró su lote fresco de origen.' })
+    }
+
+    const outputLotResult = await client.query(
+      `SELECT l.id_lote
+       FROM public.lotes l
+       JOIN public.detalle_produccion dp ON dp.id_detalle_produccion = l.id_detalle_produccion
+       WHERE dp.id_produccion = $1
+       FOR UPDATE OF l`,
+      [request.params.id]
+    )
+    if (outputLotResult.rowCount > 0) {
+      await rollback(client)
+      return response.status(409).json({ error: 'No se puede eliminar la orden porque ya tiene lotes de salida asociados.' })
+    }
+
+    await client.query(
+      `UPDATE public.lotes
+       SET cantidad_disponible = cantidad_disponible + $1, estado = true
+       WHERE id_lote = $2`,
+      [order.cantidad_a_procesar, order.id_lote_origen]
+    )
+    await client.query('DELETE FROM public.detalle_produccion WHERE id_produccion = $1', [request.params.id])
+    const deletedOrder = await client.query(
+      'DELETE FROM public.produccion WHERE id_produccion = $1 RETURNING id_produccion',
+      [request.params.id]
+    )
+    if (deletedOrder.rowCount === 0) {
+      await rollback(client)
+      return response.status(404).json({ error: 'Orden de producción no encontrada.' })
+    }
+
+    await client.query('COMMIT')
+    response.status(200).json({ message: 'Orden eliminada; kilos reservados devueltos al lote de origen.' })
+  } catch (error) {
+    await rollback(client)
+    next(error)
+  } finally {
+    client.release()
+  }
+}
+
 export async function cancelProduction(request, response, next) {
   const client = await pool.connect()
   try {
