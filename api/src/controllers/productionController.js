@@ -188,8 +188,8 @@ export async function createProduction(request, response, next) {
     )
     const remaining = Number(source.cantidad_disponible) - Number(cantidad_a_procesar)
     await client.query(
-      'UPDATE public.lotes SET cantidad_disponible = $1, estado = ($1 > 0) WHERE id_lote = $2',
-      [remaining, id_lote_origen]
+      'UPDATE public.lotes SET cantidad_disponible = $1, estado = $2 WHERE id_lote = $3',
+      [remaining, remaining > 0, id_lote_origen]
     )
     await client.query('COMMIT')
     response.status(201).json({
@@ -317,8 +317,8 @@ export async function updateProduction(request, response, next) {
       }
       const remaining = Number(sourceResult.rows[0].cantidad_disponible) - difference
       await client.query(
-        'UPDATE public.lotes SET cantidad_disponible = $1, estado = ($1 > 0) WHERE id_lote = $2',
-        [remaining, order.id_lote_origen]
+        'UPDATE public.lotes SET cantidad_disponible = $1, estado = $2 WHERE id_lote = $3',
+        [remaining, remaining > 0, order.id_lote_origen]
       )
     }
 

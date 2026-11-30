@@ -87,8 +87,8 @@ describe('productionController', () => {
       [11, 5, 18]
     )
     expect(client.query).toHaveBeenCalledWith(
-      'UPDATE public.lotes SET cantidad_disponible = $1, estado = ($1 > 0) WHERE id_lote = $2',
-      [10, 7]
+      'UPDATE public.lotes SET cantidad_disponible = $1, estado = $2 WHERE id_lote = $3',
+      [10, true, 7]
     )
     const sourceQuery = client.query.mock.calls.find(([sql]) => sql.includes('SELECT l.id_lote'))[0]
     const productionInsert = client.query.mock.calls.find(([sql]) => sql.includes('INSERT INTO public.produccion'))[0]
@@ -287,8 +287,8 @@ describe('productionController', () => {
       [6, 21, 17]
     )
     expect(client.query).toHaveBeenCalledWith(
-      'UPDATE public.lotes SET cantidad_disponible = $1, estado = ($1 > 0) WHERE id_lote = $2',
-      [6, 7]
+      'UPDATE public.lotes SET cantidad_disponible = $1, estado = $2 WHERE id_lote = $3',
+      [6, true, 7]
     )
     expect(client.query).toHaveBeenCalledWith('COMMIT')
     expect(response.status).toHaveBeenCalledWith(200)
