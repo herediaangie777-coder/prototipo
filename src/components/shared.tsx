@@ -106,7 +106,7 @@ export function Pagination({ page, total, pageSize = 10, onPageChange }: {
 }
 
 // ── Toggle Switch ────────────────────────────────────────────────────────────
-export function Toggle({ active, onChange }: { active: boolean; onChange: () => void }) {
+export function Toggle({ active, onChange, disabled = false }: { active: boolean; onChange: () => void; disabled?: boolean }) {
   return (
     <button
       type="button"
@@ -114,6 +114,7 @@ export function Toggle({ active, onChange }: { active: boolean; onChange: () => 
       role="switch"
       aria-checked={active}
       aria-label={`Estado ${active ? 'activo' : 'inactivo'}`}
+      disabled={disabled}
       style={{ background: active ? 'var(--active)' : 'var(--inactive)' }}
       onClick={onChange}
     >

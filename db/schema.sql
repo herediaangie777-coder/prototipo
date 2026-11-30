@@ -318,6 +318,7 @@ CREATE INDEX ix_lotes_detalle_compra    ON public.lotes (id_detalle_compra);
 CREATE INDEX ix_lotes_detalle_produccion ON public.lotes (id_detalle_produccion);
 CREATE INDEX ix_produccion_lote         ON public.produccion (id_lote_origen);
 CREATE INDEX ix_produccion_estado       ON public.produccion (estado);
+CREATE INDEX ix_produccion_usuario      ON public.produccion (id_usuario);
 CREATE INDEX ix_ventas_fecha            ON public.ventas (fecha_venta);
 CREATE INDEX ix_ventas_cliente          ON public.ventas (numero_documento);
 CREATE INDEX ix_detalle_venta_venta     ON public.detalle_venta (id_venta);
@@ -416,7 +417,7 @@ FROM (VALUES
   ('Proveedores',      'Ver detalle'), ('Proveedores',    'Editar'), ('Proveedores',       'Cambiar estado'), ('Proveedores', 'Eliminar'),
   ('Compras',          'Consultar'), ('Compras',          'Filtrar'), ('Compras',          'Registrar'),
   ('Compras',          'Ver detalle'), ('Compras',        'Editar'), ('Compras',           'Anular'), ('Compras', 'Eliminar'),
-  ('Compras',          'Asociar lote'), ('Compras',       'Exportar'),
+  ('Compras',          'Asociar lote'),
   ('Producción',       'Consultar'), ('Producción',       'Filtrar'), ('Producción',       'Registrar'),
   ('Producción',       'Ver detalle'), ('Producción',     'Editar'), ('Producción',        'Congelar'),
   ('Producción',       'Anular'),
@@ -452,6 +453,7 @@ FROM (VALUES
   ('Operario', 'Producción',  'Consultar'), ('Operario', 'Producción',  'Filtrar'),
   ('Operario', 'Producción',  'Registrar'), ('Operario', 'Producción',  'Ver detalle'),
   ('Operario', 'Producción',  'Editar'),    ('Operario', 'Producción',  'Congelar'),
+  ('Operario', 'Producción',  'Anular'),
   ('Operario', 'Productos',   'Consultar'), ('Operario', 'Productos',   'Filtrar'),
   ('Operario', 'Productos',   'Ver detalle'),
   ('Operario', 'Proveedores', 'Consultar'), ('Operario', 'Proveedores', 'Filtrar'),

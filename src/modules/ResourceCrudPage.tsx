@@ -21,7 +21,7 @@ import { localDateString } from '@/data/dates'
 import { estimateFrozenBags } from '@/data/production'
 import { ProductImage, safeImageUrl } from '@/components/ProductImage'
 import type { ResourceConfig, SubResourceConfig, ColumnConfig, FieldConfig, DetailFieldConfig, Row } from '@/modules/resources'
-import { CLIENTE_GENERAL_DOC } from '@/modules/resources'
+import { CLIENTE_GENERAL_DOC, normalizeProductionStatus } from '@/modules/resources'
 
 type FormValues = Record<string, string | number | boolean>
 type FormErrors = Record<string, string>
@@ -63,7 +63,7 @@ function formatValue(value: unknown, column: ColumnConfig, row: Row, fkOptions: 
     case 'badge':
       return <span className={`badge ${Boolean(value) ? 'badge-green' : 'badge-red'}`}>{String(value)}</span>
     case 'estado-produccion': {
-      const s = String(value)
+      const s = normalizeProductionStatus(value) ?? String(value)
       const cls = s === 'Finalizada' ? 'badge-green' : s === 'Anulada' ? 'badge-red' : 'badge-amber'
       return <span className={`badge ${cls}`}>{s}</span>
     }
@@ -103,17 +103,18 @@ async function loadFkField(
 ): Promise<FkOption[]> {
   if (!field.fkEndpoint) return []
   try {
-    let items = await api.list<Row>(field.fkEndpoint, filterParams)
+    const [items, categoryRows, sourceProducts] = await Promise.all([
+      api.list<Row>(field.fkEndpoint, filterParams),
+      field.fkEndpoint === 'productos'
+        ? categories ? Promise.resolve(categories) : api.list<Row>('categorias')
+        : Promise.resolve([] as Row[]),
+      field.key === 'id_lote_origen' ? api.list<Row>('productos') : Promise.resolve([] as Row[]),
+    ])
+    let filteredItems = items
     if (field.key === 'id_producto_resultado') {
-      items = items.filter(item => item.tipo_producto === 'Congelada' && Number(item.peso_unidad_kg) > 0)
+      filteredItems = items.filter(item => item.tipo_producto === 'Congelada' && Number(item.peso_unidad_kg) > 0)
     }
-    const categoryRows = field.fkEndpoint === 'productos'
-      ? categories ?? await api.list<Row>('categorias')
-      : []
-    const sourceProducts = field.key === 'id_lote_origen'
-      ? await api.list<Row>('productos')
-      : []
-    return items.map(item => ({
+    return filteredItems.map(item => ({
       value: item[field.fkValueKey!] as string | number,
       data: field.key === 'id_lote_origen'
         ? {
@@ -227,12 +228,10 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
       config.subResources.forEach(sub => allFields.push(...sub.fields))
     }
     const selectFields = allFields.filter(f => f.type === 'select' && f.fkEndpoint)
-    const productFields = selectFields.some(field => field.fkEndpoint === 'productos')
-    const categories = productFields ? await api.list<Row>('categorias').catch(() => []) : []
     const options: FkOptionsMap = {}
-    for (const field of selectFields) {
-      options[field.key] = await loadFkField(field, undefined, categories)
-    }
+    await Promise.all(selectFields.map(async field => {
+      options[field.key] = await loadFkField(field)
+    }))
     setFkOptions(options)
     setSubFkOptions(options)
   }, [config.fields, config.subResources])
@@ -285,7 +284,13 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
         const searchable = config.columns.map(c => String(row[c.key] ?? '')).join(' ').toLowerCase()
         if (!searchable.includes(query.toLowerCase())) return false
       }
-      return Object.entries(filters).every(([key, value]) => !value || String(row[key]) === value)
+      return Object.entries(filters).every(([key, value]) => {
+        if (!value) return true
+        if (config.endpoint === 'produccion' && key === 'estado') {
+          return normalizeProductionStatus(row[key]) === normalizeProductionStatus(value)
+        }
+        return String(row[key]) === value
+      })
     })
   }, [data, query, filters, config.columns])
 
@@ -643,6 +648,18 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
                   </Field>
                 )
               }
+              if (config.endpoint === 'produccion' && filterKey === 'estado') {
+                return (
+                  <Field key={filterKey} label={column.label}>
+                    <select className="select" value={filters[filterKey] || ''} onChange={e => setFilter(filterKey, e.target.value)}>
+                      <option value="">Todos los estados</option>
+                      <option value="En proceso">En proceso</option>
+                      <option value="Finalizada">Finalizada</option>
+                      <option value="Anulada">Anulada</option>
+                    </select>
+                  </Field>
+                )
+              }
               if (column.type === 'boolean' || filterKey === 'estado') {
                 return (
                   <Field key={filterKey} label={column.label}>
@@ -691,15 +708,18 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
                 {shown.map(row => {
                   const rowKey = String(row[config.key])
                   const isClienteGeneral = config.endpoint === 'clientes' && rowKey === CLIENTE_GENERAL_DOC
+                  const productionStatus = config.endpoint === 'produccion' ? normalizeProductionStatus(row.estado) : null
                   return (
                   <tr key={rowKey} className={highlightedId === row[config.key] ? 'row-highlight' : undefined}>
                     {config.columns.map(col => (
                       <td key={col.key} data-label={col.label} className={col.key === 'estado' ? 'state-column' : undefined}>
-                        {col.key === 'estado' ? (
+                        {col.key === 'estado' && col.type === 'boolean' ? (
                           <div className="table-state-control">
-                            {formatValue(row[col.key], col, row, fkOptions)}
-                            {canChangeState && config.endpoint !== 'produccion' && !isClienteGeneral
-                              && <Toggle active={Boolean(row.estado)} onChange={() => toggleState(row)} />}
+                            <Toggle
+                              active={Boolean(row.estado)}
+                              disabled={!canChangeState || isClienteGeneral}
+                              onChange={() => toggleState(row)}
+                            />
                           </div>
                         ) : formatValue(row[col.key], col, row, fkOptions)}
                       </td>
@@ -709,13 +729,13 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
                         {config.endpoint === 'produccion' ? (
                           <>
                             {canView && <ViewBtn onClick={() => openDetail(row)} />}
-                            {canUpdate && row.estado === 'En proceso' && <EditBtn onClick={() => openEdit(row)} />}
-                            {canFreeze && row.estado === 'En proceso' && (
+                            {canUpdate && productionStatus === 'En proceso' && <EditBtn onClick={() => openEdit(row)} />}
+                            {canFreeze && productionStatus === 'En proceso' && (
                               <button type="button" className="action-freeze semantic-action" title="Congelar producción" aria-label="Congelar producción" onClick={() => openProductionFreeze(row)}>
                                 <Ic d={P.package} size={16} />
                               </button>
                             )}
-                            {canAnular && row.estado === 'En proceso' && (
+                            {canAnular && productionStatus === 'En proceso' && (
                               <TrashBtn title="Anular producción" onClick={() => setProductionCancel(row)} />
                             )}
                           </>

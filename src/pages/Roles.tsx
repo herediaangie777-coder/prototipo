@@ -148,6 +148,7 @@ export function RolesPage() {
     const validPairs = permisosPrivilegios
       .filter(pair => pair.id_permiso === permission.id_permiso)
       .map(pair => ({ pair, privilege: privilegios.find(item => item.id_privilegio === pair.id_privilegio)! }))
+      .filter(({ privilege }) => actionOrder.includes(privilege.nombre_privilegio))
       .sort((a, b) => actionOrder.indexOf(a.privilege.nombre_privilegio)
         - actionOrder.indexOf(b.privilege.nombre_privilegio))
     const selectedCount = validPairs.filter(({ pair }) => selectedPerms.some(item => item.id_permiso === pair.id_permiso && item.id_privilegio === pair.id_privilegio)).length
@@ -195,13 +196,12 @@ export function RolesPage() {
                       <td data-label="Nombre"><strong>{item.nombre_rol}</strong></td>
                       <td data-label="Usuarios">{usuarios.filter(u => u.id_rol === item.id_rol).length}</td>
                       <td data-label="Permisos activos"><div className="progress"><span style={{ width: `${totalValid ? count / totalValid * 100 : 0}%` }} /></div>{count}/{totalValid}</td>
-                      <td data-label="Estado"><span className={`badge ${item.estado ? 'badge-green' : 'badge-red'}`}>{item.estado ? 'Activo' : 'Inactivo'}</span></td>
+                      <td data-label="Estado"><Toggle active={item.estado} disabled={!canChangeState || item.id_rol === 1} onChange={() => setConfirm(item.id_rol)} /></td>
                       <td data-label="Acciones">
                         <div className="actions">
                           {canView && <ViewBtn onClick={() => open(item, false)} />}
                           {canUpdate && <EditBtn onClick={() => open(item, true)} />}
                           {canDelete && item.id_rol !== 1 && <TrashBtn onClick={() => setConfirmDelete(item.id_rol)} />}
-                          {canChangeState && item.id_rol !== 1 && <Toggle active={item.estado} onChange={() => setConfirm(item.id_rol)} />}
                         </div>
                       </td>
                     </tr>
@@ -217,7 +217,11 @@ export function RolesPage() {
 
       <Modal open={modal} title={role ? `${editable ? 'Editar' : 'Detalle de'} rol: ${role.nombre_rol}` : 'Registrar rol'} onClose={() => setModal(false)} wide>
         <Field label="Nombre del rol"><input className={`input ${formErrors.name ? 'input-error' : ''}`} maxLength={30} value={name} disabled={!editable} onChange={e => { setName(e.target.value); setFormErrors(prev => ({ ...prev, name: '' })) }} />{formErrors.name && <small className="field-error">{formErrors.name}</small>}</Field>
-        <Field label="Estado">{canChangeState && editable && role?.id_rol !== 1 ? <Toggle active={roleState} onChange={() => setRoleState(value => !value)} /> : <span className={`badge ${(role?.id_rol === 1 || roleState) ? 'badge-green' : 'badge-red'}`}>{(role?.id_rol === 1 || roleState) ? 'Activo' : 'Inactivo'}</span>}</Field>
+        <Field label="Estado"><Toggle
+          active={role?.id_rol === 1 || roleState}
+          disabled={!canChangeState || !editable || role?.id_rol === 1}
+          onChange={() => setRoleState(value => !value)}
+        /></Field>
         <div className={`permission-cards ${formErrors.permissions ? 'matrix-error' : ''}`}>
           {moduleCards.map(({ permission, validPairs, selectedCount }) => (
             <article className="permission-card" key={permission.id_permiso}>

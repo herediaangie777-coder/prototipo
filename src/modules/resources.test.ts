@@ -9,6 +9,7 @@ import {
   compraResource,
   produccionResource,
   ventaResource,
+  normalizeProductionStatus,
 } from './resources'
 
 describe('resource configs', () => {
@@ -162,6 +163,14 @@ describe('resource configs', () => {
     expect(produccionResource.fields.map(field => field.key)).toContain('merma_estimada')
     expect(produccionResource.columns.map(column => column.key)).toContain('cantidad_estimada_congelada')
     expect(produccionResource.subResources).toBeUndefined()
+  })
+
+  it('normalizes production status variants used by the API', () => {
+    expect(normalizeProductionStatus('En proceso')).toBe('En proceso')
+    expect(normalizeProductionStatus(' en_proceso ')).toBe('En proceso')
+    expect(normalizeProductionStatus('FINALIZADA')).toBe('Finalizada')
+    expect(normalizeProductionStatus('anulada')).toBe('Anulada')
+    expect(normalizeProductionStatus('desconocido')).toBeNull()
   })
 
   it('venta has subResources for detalle_venta and pagos_venta', () => {

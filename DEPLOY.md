@@ -17,6 +17,11 @@
    psql "postgresql://user:pass@host:5432/db" -f db/schema.sql
    psql "postgresql://user:pass@host:5432/db" -f db/seed-municipios.sql
    ```
+   Para una base existente, aplica únicamente las migraciones pendientes en orden cronológico; para esta versión:
+   ```bash
+   psql "$DATABASE_URL" -f db/migrations/2026_11_30_production_actions_and_filter_index.sql
+   psql "$DATABASE_URL" -f db/migrations/2026_11_30_remove_purchase_export_permission.sql
+   ```
 
 ## 2. API (Render Web Service)
 

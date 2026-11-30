@@ -86,7 +86,8 @@ export function createDemoSeed(): AppState {
     2: ['Productos:Consultar', 'Productos:Filtrar', 'Clientes:Consultar', 'Clientes:Filtrar', 'Clientes:Registrar', 'Clientes:Ver detalle', 'Clientes:Editar',
       'Ventas:Consultar', 'Ventas:Filtrar', 'Ventas:Registrar', 'Ventas:Ver detalle', 'Ventas:Anular', 'Ventas:Exportar'],
     3: ['Productos:Consultar', 'Productos:Filtrar', 'Proveedores:Consultar', 'Proveedores:Filtrar',
-      'Compras:Consultar', 'Compras:Filtrar', 'Compras:Ver detalle', 'Producción:Consultar', 'Producción:Filtrar',
+      'Compras:Consultar', 'Compras:Filtrar', 'Compras:Registrar', 'Compras:Ver detalle', 'Compras:Editar', 'Compras:Asociar lote',
+      'Producción:Consultar', 'Producción:Filtrar',
       'Producción:Registrar', 'Producción:Ver detalle', 'Producción:Editar', 'Producción:Anular', 'Producción:Congelar'],
   }
   for (const [roleIdText, pairs] of Object.entries(roleAssignments)) {

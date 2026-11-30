@@ -14,7 +14,7 @@ describe('role privilege definitions', () => {
 
     expect(seededPrivileges).toEqual(moduleActions.Compras)
     expect(moduleActions.Compras).toEqual([
-      'Consultar', 'Filtrar', 'Registrar', 'Ver detalle', 'Editar', 'Anular', 'Eliminar', 'Exportar', 'Asociar lote',
+      'Consultar', 'Filtrar', 'Registrar', 'Ver detalle', 'Editar', 'Anular', 'Eliminar', 'Asociar lote',
     ])
   })
 
@@ -32,6 +32,16 @@ describe('role privilege definitions', () => {
     expect(seed.privilegios.map(privilege => privilege.nombre_privilegio)).not.toContain('Finalizar')
     expect(moduleActions.Producción).not.toContain('Finalizar')
     expect(hasPermission(seed, 1, 'Producción', 'Finalizar')).toBe(false)
+  })
+
+  it('grants the seeded operator purchase editing and production management actions', () => {
+    const seed = createDemoSeed()
+
+    expect(hasPermission(seed, 3, 'Compras', 'Editar')).toBe(true)
+    expect(hasPermission(seed, 3, 'Compras', 'Asociar lote')).toBe(true)
+    expect(hasPermission(seed, 3, 'Producción', 'Editar')).toBe(true)
+    expect(hasPermission(seed, 3, 'Producción', 'Congelar')).toBe(true)
+    expect(hasPermission(seed, 3, 'Producción', 'Anular')).toBe(true)
     expect(seed.privilegios.find(privilege => privilege.nombre_privilegio === 'Anular')?.id_privilegio)
       .not.toBe(seed.privilegios.find(privilege => privilege.nombre_privilegio === 'Eliminar')?.id_privilegio)
   })

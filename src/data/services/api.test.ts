@@ -8,6 +8,7 @@ import { api, isApiMode } from './api'
 describe('api service', () => {
   beforeEach(() => {
     mockFetch.mockReset()
+    api.clearCache()
     vi.stubEnv('VITE_API_URL', 'http://localhost:3000')
   })
 
@@ -58,6 +59,50 @@ describe('api service', () => {
     const result = await api.list('categorias', { estado: 'true' })
     expect(result).toHaveLength(1)
     expect(mockFetch).toHaveBeenCalledWith('http://localhost:3000/api/categorias?estado=true', expect.any(Object))
+  })
+
+  it('deduplicates concurrent lists and reuses the cached response', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ data: [{ id_categoria: 1 }] }),
+      headers: { get: () => 'application/json' },
+    })
+
+    const firstRequest = api.list('categorias', { estado: 'true' })
+    const duplicateRequest = api.list('categorias', { estado: 'true' })
+    const [first, duplicate] = await Promise.all([firstRequest, duplicateRequest])
+    const cached = await api.list('categorias', { estado: 'true' })
+
+    expect(first).toEqual([{ id_categoria: 1 }])
+    expect(duplicate).toEqual(first)
+    expect(cached).toEqual(first)
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('invalidates cached lists after a successful update', async () => {
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ data: [{ id_categoria: 1, nombre_categoria: 'Original' }] }),
+        headers: { get: () => 'application/json' },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ data: { id_categoria: 1, nombre_categoria: 'Actualizada' } }),
+        headers: { get: () => 'application/json' },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ data: [{ id_categoria: 1, nombre_categoria: 'Actualizada' }] }),
+        headers: { get: () => 'application/json' },
+      })
+
+    await api.list('categorias')
+    await api.update('categorias', 1, { nombre_categoria: 'Actualizada' })
+    const refreshed = await api.list('categorias')
+
+    expect(refreshed).toEqual([{ id_categoria: 1, nombre_categoria: 'Actualizada' }])
+    expect(mockFetch).toHaveBeenCalledTimes(3)
   })
 
   it('getById calls /api/:resource/:id', async () => {

@@ -430,11 +430,14 @@ export function MasterPage({ kind }: { kind: Exclude<ModuleKey, 'roles'> }) {
                   key === 'total' ? String(row[key]) :
                     String(row[key] ?? '—')}
           </td>)}
-          <td data-label="Estado"><span className={`badge ${row.estado ? 'badge-green' : 'badge-red'}`}>{row.estado ? 'Activo' : 'Inactivo'}</span></td>
+          <td data-label="Estado"><Toggle
+            active={Boolean(row.estado)}
+            disabled={!canChangeState || (kind === 'clientes' && row.numero_documento === '222222222222')}
+            onChange={() => setConfirm(row)}
+          /></td>
           <td data-label="Acciones"><div className="actions">
             {canView && <ViewBtn onClick={() => { setSelected(row); setModal('detail') }} />}
             {canUpdate && !(kind === 'clientes' && row.numero_documento === '222222222222') && <EditBtn onClick={() => openEdit(row)} />}
-            {canChangeState && !(kind === 'clientes' && row.numero_documento === '222222222222') && <Toggle active={Boolean(row.estado)} onChange={() => setConfirm(row)} />}
           </div></td>
         </tr>)}
         {!shown.length && <tr><td colSpan={config.columns.length + 2} className="table-empty">No se encontraron {config.title.toLowerCase()} que coincidan con la búsqueda.</td></tr>}
@@ -457,7 +460,11 @@ export function MasterPage({ kind }: { kind: Exclude<ModuleKey, 'roles'> }) {
         {errors[field.key] && <small className="field-error">{errors[field.key]}</small>}
       </Field>)}</div>
       {kind === 'productos' && <div className="detail-row"><span>Unidad (automática)</span><strong>{values.tipo_producto === 'Congelada' ? 'bolsa' : 'kg'}</strong></div>}
-      <Field label="Estado">{canChangeState && !(kind === 'usuarios' && Number(selected?.id_usuario) === Number(sessionStorage.getItem('fresas-user-id'))) ? <Toggle active={values.estado === 'true'} onChange={() => setValues(previous => ({ ...previous, estado: previous.estado === 'true' ? 'false' : 'true' }))} /> : <span className={`badge ${values.estado === 'true' ? 'badge-green' : 'badge-red'}`}>{values.estado === 'true' ? 'Activo' : 'Inactivo'}</span>}</Field>
+      <Field label="Estado"><Toggle
+        active={values.estado === 'true'}
+        disabled={!canChangeState || (kind === 'usuarios' && Number(selected?.id_usuario) === Number(sessionStorage.getItem('fresas-user-id')))}
+        onChange={() => setValues(previous => ({ ...previous, estado: previous.estado === 'true' ? 'false' : 'true' }))}
+      /></Field>
       <div className="modal-actions"><button className="btn-secondary" onClick={() => setModal('')}>Cancelar</button>{(modal === 'new' ? canCreate : canUpdate) && <button className="btn-primary" onClick={save}>{modal === 'new' ? 'Registrar' : 'Guardar'}</button>}</div>
     </Modal>
     <Modal open={modal === 'detail'} title={`Detalle de ${config.title.slice(0, -1).toLowerCase()}`} onClose={() => setModal('')}>
@@ -558,10 +565,12 @@ export function RolesPage() {
   const rows = state.roles.filter(row => row.nombre_rol.toLowerCase().includes(search.toLowerCase()) && (!statusFilter || String(row.estado) === statusFilter))
   const shown = rows.slice((page - 1) * 10, page * 10)
   const moduleCards = state.permisos.map(permission => {
+    const actionOrder: readonly string[] = moduleActions[permission.nombre_permiso as keyof typeof moduleActions] ?? []
     const validPairs = state.permisos_privilegios.filter(pair => pair.id_permiso === permission.id_permiso)
       .map(pair => ({ pair, privilege: state.privilegios.find(item => item.id_privilegio === pair.id_privilegio)! }))
-      .sort((a, b) => (moduleActions[permission.nombre_permiso as keyof typeof moduleActions] as readonly string[]).indexOf(a.privilege.nombre_privilegio)
-        - (moduleActions[permission.nombre_permiso as keyof typeof moduleActions] as readonly string[]).indexOf(b.privilege.nombre_privilegio))
+      .filter(({ privilege }) => actionOrder.includes(privilege.nombre_privilegio))
+      .sort((a, b) => actionOrder.indexOf(a.privilege.nombre_privilegio)
+        - actionOrder.indexOf(b.privilege.nombre_privilegio))
     const selectedCount = validPairs.filter(({ pair }) => selectedPerms.some(item => item.id_permiso === pair.id_permiso && item.id_privilegio === pair.id_privilegio)).length
     return { permission, validPairs, selectedCount }
   })
@@ -572,12 +581,16 @@ export function RolesPage() {
       </FilterPopover>}
       {canCreate && <button className="btn-primary" onClick={() => open()}><Ic d={P.plus} size={15} /> Registrar rol</button>}</div>
     <div className="card table-scroll"><table className="data-table"><thead><tr>{['Nombre', 'Usuarios (calculado)', 'Permisos activos (calculado)', 'Estado', 'Acciones'].map(item => <th key={item}>{item}</th>)}</tr></thead><tbody>
-      {shown.map(item => { const count = state.roles_x_permisos.filter(pair => pair.id_rol === item.id_rol && state.permisos_privilegios.some(valid => valid.id_permiso === pair.id_permiso && valid.id_privilegio === pair.id_privilegio)).length; const totalValid = state.permisos_privilegios.length; return <tr key={item.id_rol} className={highlightedId === item.id_rol ? 'row-highlight' : undefined}><td data-label="Nombre"><strong>{item.nombre_rol}</strong></td><td data-label="Usuarios">{state.usuarios.filter(member => member.id_rol === item.id_rol).length}</td><td data-label="Permisos activos"><div className="progress"><span style={{ width: `${totalValid ? count / totalValid * 100 : 0}%` }} /></div>{count}/{totalValid}</td><td data-label="Estado"><span className={`badge ${item.estado ? 'badge-green' : 'badge-red'}`}>{item.estado ? 'Activo' : 'Inactivo'}</span></td><td data-label="Acciones"><div className="actions">{canView && <ViewBtn onClick={() => open(item, false)} />}{canUpdate && <PermBtn title="Editar permisos" onClick={() => open(item, true)} />}{canChangeState && item.id_rol !== 1 && <Toggle active={item.estado} onChange={() => setConfirm(item.id_rol)} />}</div></td></tr> })}
+      {shown.map(item => { const count = state.roles_x_permisos.filter(pair => pair.id_rol === item.id_rol && state.permisos_privilegios.some(valid => valid.id_permiso === pair.id_permiso && valid.id_privilegio === pair.id_privilegio)).length; const totalValid = state.permisos_privilegios.length; return <tr key={item.id_rol} className={highlightedId === item.id_rol ? 'row-highlight' : undefined}><td data-label="Nombre"><strong>{item.nombre_rol}</strong></td><td data-label="Usuarios">{state.usuarios.filter(member => member.id_rol === item.id_rol).length}</td><td data-label="Permisos activos"><div className="progress"><span style={{ width: `${totalValid ? count / totalValid * 100 : 0}%` }} /></div>{count}/{totalValid}</td><td data-label="Estado"><Toggle active={item.estado} disabled={!canChangeState || item.id_rol === 1} onChange={() => setConfirm(item.id_rol)} /></td><td data-label="Acciones"><div className="actions">{canView && <ViewBtn onClick={() => open(item, false)} />}{canUpdate && <PermBtn title="Editar permisos" onClick={() => open(item, true)} />}</div></td></tr> })}
       {!shown.length && <tr><td colSpan={5} className="table-empty">No se encontraron roles que coincidan con la búsqueda.</td></tr>}
     </tbody></table></div><Pagination page={page} total={rows.length} onPageChange={setPage} />
     <Modal open={modal} title={role ? `${editable ? 'Editar' : 'Detalle de'} rol: ${role.nombre_rol}` : 'Registrar rol'} onClose={() => setModal(false)} wide>
       <Field label="Nombre del rol"><input className={`input ${formErrors.name ? 'input-error' : ''}`} maxLength={30} value={name} disabled={!editable} onChange={e => { setName(e.target.value); setFormErrors(prev => ({ ...prev, name: '' })) }} />{formErrors.name && <small className="field-error">{formErrors.name}</small>}</Field>
-      <Field label="Estado">{canChangeState && editable && role?.id_rol !== 1 ? <Toggle active={roleState} onChange={() => setRoleState(value => !value)} /> : <span className={`badge ${(role?.id_rol === 1 || roleState) ? 'badge-green' : 'badge-red'}`}>{(role?.id_rol === 1 || roleState) ? 'Activo' : 'Inactivo'}</span>}</Field>
+      <Field label="Estado"><Toggle
+        active={role?.id_rol === 1 || roleState}
+        disabled={!canChangeState || !editable || role?.id_rol === 1}
+        onChange={() => setRoleState(value => !value)}
+      /></Field>
       <div className={`permission-cards ${formErrors.permissions ? 'matrix-error' : ''}`}>
         {moduleCards.map(({ permission, validPairs, selectedCount }) => <article className="permission-card" key={permission.id_permiso}>
           <header className="permission-card-header">
@@ -611,7 +624,6 @@ export function PurchasePage() {
   const canEdit = user?.id_rol === 1 || canModuleAction(state, user?.id_rol ?? -1, 'Compras', 'Editar')
   const canDelete = user?.id_rol === 1 || canModuleAction(state, user?.id_rol ?? -1, 'Compras', 'Anular')
   const canAssociateLot = user?.id_rol === 1 || canModuleAction(state, user?.id_rol ?? -1, 'Compras', 'Asociar lote')
-  const canExport = user?.id_rol === 1 || canModuleAction(state, user?.id_rol ?? -1, 'Compras', 'Exportar')
   const [open, setOpen] = useState(false); const [query, setQuery] = useState(''); const [page, setPage] = useState(1); const [cancelId, setCancelId] = useState<number | null>(null)
   const [purchaseFilters, setPurchaseFilters] = useState({ supplier: '', status: '', from: '', to: '' })
   const [editingPurchaseId, setEditingPurchaseId] = useState<number | null>(null)
@@ -795,41 +807,6 @@ export function PurchasePage() {
       setAssociatePurchaseId(null)
     } catch (error) { toast('error', 'No se pudo asociar el lote', messageOf(error)) }
   }
-  const purchaseReportRows = state.compras.filter(row => dateInRange(row.fecha_compra, purchaseFilters.from, purchaseFilters.to)).map(row => {
-    const details = state.detalle_compra.filter(detail => detail.id_compra === row.id_compra)
-    const lots = details.flatMap(detail => state.lotes.filter(lot => lot.id_detalle_compra === detail.id_detalle_compra))
-    return {
-      compra: formatId('C', row.id_compra),
-      fecha: localDateFromTimestamp(row.fecha_compra),
-      proveedor: state.proveedores.find(provider => provider.id_proveedor === row.id_proveedor)?.nombre_proveedor ?? '—',
-      lotes: lots.map(lot => lot.numero_lote).join(', ') || 'Sin lote',
-      productos: details.map(detail => `${productName(state, detail.id_producto)} (${quantityLabel(detail.cantidad)} kg)`).join(', '),
-      total: row.total_compra,
-      estado: row.estado ? 'Activa' : 'Anulada',
-    }
-  }).sort((a, b) => a.compra.localeCompare(b.compra))
-  const exportPurchases = (format: 'excel' | 'pdf') => {
-    const range = purchaseFilters.from || purchaseFilters.to
-      ? `${purchaseFilters.from || 'inicio'}-${purchaseFilters.to || 'hoy'}`
-      : 'todas-las-fechas'
-    if (format === 'excel') {
-      const book = XLSX.utils.book_new()
-      XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(purchaseReportRows.map(row => ({
-        'N° de compra': row.compra, Fecha: row.fecha, Proveedor: row.proveedor, 'Lote(s)': row.lotes,
-        Productos: row.productos, Total: row.total, Estado: row.estado,
-      }))), 'Compras')
-      XLSX.writeFile(book, `reporte-compras-${range}.xlsx`)
-    } else {
-      const doc = new jsPDF({ orientation: 'landscape' })
-      doc.text(`Reporte de compras · ${purchaseFilters.from || 'Todas'} a ${purchaseFilters.to || 'Hoy'}`, 14, 16)
-      autoTable(doc, {
-        head: [['N° de compra', 'Fecha', 'Proveedor', 'Lote(s)', 'Productos', 'Total', 'Estado']],
-        body: purchaseReportRows.map(row => [row.compra, row.fecha, row.proveedor, row.lotes, row.productos, fmt(row.total), row.estado]),
-      })
-      doc.save(`reporte-compras-${range}.pdf`)
-    }
-    toast('success', `${format === 'excel' ? 'Excel' : 'PDF'} exportado`, 'El reporte de compras se descargó correctamente.')
-  }
   return <section>
     <div className="page-toolbar">{canFilter && <SearchBar placeholder="Buscar por compra o proveedor..." value={query} onChange={value => { setQuery(value); setPage(1) }} />}
       {canFilter && <FilterPopover activeCount={purchaseFilterCount} onClear={clearPurchaseFilters}>
@@ -837,7 +814,6 @@ export function PurchasePage() {
         <Field label="Estado"><select className="select" value={purchaseFilters.status} onChange={event => setPurchaseFilter('status', event.target.value)}><option value="">Todos los estados</option><option value="true">Activas</option><option value="false">Anuladas</option></select></Field>
         <div className="filter-date-range"><Field label="Desde"><input className="input" type="date" value={purchaseFilters.from} onChange={event => setPurchaseFilter('from', event.target.value)} /></Field><Field label="Hasta"><input className="input" type="date" value={purchaseFilters.to} onChange={event => setPurchaseFilter('to', event.target.value)} /></Field></div>
       </FilterPopover>}
-      {canExport && <div className="purchase-report-actions"><span>Exportar reporte de compras</span><button className="btn-secondary widget-export-button" onClick={() => exportPurchases('excel')}>Excel</button><button className="btn-secondary widget-export-button" onClick={() => exportPurchases('pdf')}>PDF</button><small>{purchaseFilters.from || 'Todas'} – {purchaseFilters.to || 'las fechas'}</small></div>}
       {canCreate && <button className="btn-primary" onClick={openNewPurchase}><Ic d={P.plus} size={15} /> Registrar compra</button>}</div>
     <div className="card table-scroll"><table className="data-table"><thead><tr><th>N° de compra</th><th>Fecha</th><th>Proveedor</th><th>Lote(s)</th><th>Productos</th><th>Total</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
       {purchases.slice((page - 1) * 10, page * 10).map(row => {

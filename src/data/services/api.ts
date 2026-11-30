@@ -24,6 +24,52 @@ interface RequestOptions extends RequestInit {
   retryDelay?: number
 }
 
+const READ_CACHE_TTL_MS = 15_000
+const READ_CACHE_MAX_ENTRIES = 128
+const readCache = new Map<string, { value: unknown; expiresAt: number }>()
+const pendingReads = new Map<string, Promise<unknown>>()
+let readCacheGeneration = 0
+
+export function clearApiCache() {
+  readCacheGeneration += 1
+  readCache.clear()
+  pendingReads.clear()
+}
+
+function getReadCacheKey(path: string) {
+  const token = typeof sessionStorage === 'undefined' ? '' : sessionStorage.getItem('fresas-api-token') ?? ''
+  return `${getApiBaseUrl()}|${token}|${path}`
+}
+
+function cachedRead<T>(path: string, load: () => Promise<T>): Promise<T> {
+  const key = getReadCacheKey(path)
+  const cached = readCache.get(key)
+  if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.value as T)
+  if (cached) readCache.delete(key)
+
+  const pending = pendingReads.get(key)
+  if (pending) return pending as Promise<T>
+
+  const generation = readCacheGeneration
+  let requestPromise: Promise<T>
+  requestPromise = load()
+    .then(value => {
+      if (generation === readCacheGeneration) {
+        readCache.set(key, { value, expiresAt: Date.now() + READ_CACHE_TTL_MS })
+        if (readCache.size > READ_CACHE_MAX_ENTRIES) {
+          const oldest = readCache.keys().next()
+          if (!oldest.done) readCache.delete(oldest.value)
+        }
+      }
+      return value
+    })
+    .finally(() => {
+      if (pendingReads.get(key) === requestPromise) pendingReads.delete(key)
+    })
+  pendingReads.set(key, requestPromise)
+  return requestPromise
+}
+
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { retries = 2, retryDelay = 1000, ...fetchOptions } = options
   const url = `${getApiBaseUrl()}/api${path}`
@@ -72,10 +118,13 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 }
 
 export const api = {
+  clearCache: clearApiCache,
+
   health: () => request<{ status: string; database: string }>('/health'),
 
-  login: (correo: string, contrasenia: string) =>
-    request<{
+  login: (correo: string, contrasenia: string) => {
+    clearApiCache()
+    return request<{
       usuario: {
         id_usuario: number
         id_rol: number
@@ -92,58 +141,88 @@ export const api = {
     }>('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ correo: correo.toLowerCase(), contrasenia }),
-    }),
-
-  list: <T>(resource: string, params?: Record<string, string>) => {
-    const query = params ? '?' + new URLSearchParams(params).toString() : ''
-    return request<ApiResponse<T[]>>(`/${resource}${query}`).then(({ data }) => data)
+    })
   },
 
-  getById: <T>(resource: string, id: string | number) =>
-    request<ApiResponse<T>>(`/${resource}/${encodeURIComponent(String(id))}`).then(({ data }) => data),
+  list: <T>(resource: string, params?: Record<string, string>) => {
+    const entries = Object.entries(params ?? {}).sort(([a], [b]) => a.localeCompare(b))
+    const query = entries.length ? '?' + new URLSearchParams(entries).toString() : ''
+    const path = `/${resource}${query}`
+    return cachedRead(path, () => request<ApiResponse<T[]>>(path).then(({ data }) => data))
+  },
+
+  getById: <T>(resource: string, id: string | number) => {
+    const path = `/${resource}/${encodeURIComponent(String(id))}`
+    return cachedRead(path, () => request<ApiResponse<T>>(path).then(({ data }) => data))
+  },
 
   create: <T>(resource: string, data: Record<string, unknown>) =>
     request<ApiResponse<T>>(`/${resource}`, {
       method: 'POST',
       body: JSON.stringify(data),
-    }).then(({ data: result }) => result),
+    }).then(({ data: result }) => {
+      clearApiCache()
+      return result
+    }),
 
   update: <T>(resource: string, id: string | number, data: Record<string, unknown>) =>
     request<ApiResponse<T>>(`/${resource}/${encodeURIComponent(String(id))}`, {
       method: 'PUT',
       body: JSON.stringify(data),
-    }).then(({ data: result }) => result),
+    }).then(({ data: result }) => {
+      clearApiCache()
+      return result
+    }),
 
   remove: (resource: string, id: string | number) =>
     request<{ message: string }>(`/${resource}/${encodeURIComponent(String(id))}`, {
       method: 'DELETE',
+    }).then(result => {
+      clearApiCache()
+      return result
     }),
 
   // Custom endpoints
-  getRolePermisos: (id: number) =>
-    request<ApiResponse<Array<{ id_permiso: number; id_privilegio: number }>>>(`/roles/${id}/permisos`).then(({ data }) => data),
+  getRolePermisos: (id: number) => {
+    const path = `/roles/${id}/permisos`
+    return cachedRead(path, () =>
+      request<ApiResponse<Array<{ id_permiso: number; id_privilegio: number }>>>(path).then(({ data }) => data),
+    )
+  },
 
   putRolePermisos: (id: number, permisos: Array<{ id_permiso: number; id_privilegio: number }>) =>
     request<ApiResponse<Array<{ id_permiso: number; id_privilegio: number }>>>(`/roles/${id}/permisos`, {
       method: 'PUT',
       body: JSON.stringify({ permisos }),
-    }).then(({ data }) => data),
+    }).then(({ data }) => {
+      clearApiCache()
+      return data
+    }),
 
   deleteRole: (id: number) =>
-    request<{ message: string }>(`/roles/${id}`, { method: 'DELETE' }),
+    request<{ message: string }>(`/roles/${id}`, { method: 'DELETE' }).then(result => {
+      clearApiCache()
+      return result
+    }),
 
-  getVStockProducto: (params?: Record<string, string>) => {
-    const query = params ? '?' + new URLSearchParams(params).toString() : ''
-    return request<ApiResponse<any[]>>(`/v_stock_producto${query}`).then(({ data }) => data)
+  getVStockProducto: <T = Record<string, unknown>>(params?: Record<string, string>) => {
+    const entries = Object.entries(params ?? {}).sort(([a], [b]) => a.localeCompare(b))
+    const query = entries.length ? '?' + new URLSearchParams(entries).toString() : ''
+    const path = `/v_stock_producto${query}`
+    return cachedRead(path, () => request<ApiResponse<T[]>>(path).then(({ data }) => data))
   },
 
-  getVLotes: (params?: Record<string, string>) => {
-    const query = params ? '?' + new URLSearchParams(params).toString() : ''
-    return request<ApiResponse<any[]>>(`/v_lotes${query}`).then(({ data }) => data)
+  getVLotes: <T = Record<string, unknown>>(params?: Record<string, string>) => {
+    const entries = Object.entries(params ?? {}).sort(([a], [b]) => a.localeCompare(b))
+    const query = entries.length ? '?' + new URLSearchParams(entries).toString() : ''
+    const path = `/v_lotes${query}`
+    return cachedRead(path, () => request<ApiResponse<T[]>>(path).then(({ data }) => data))
   },
 
-  getProductLots: (id: number) =>
-    request<ApiResponse<any[]>>(`/productos/${id}/lotes`).then(({ data }) => data),
+  getProductLots: <T = Record<string, unknown>>(id: number) => {
+    const path = `/productos/${id}/lotes`
+    return cachedRead(path, () => request<ApiResponse<T[]>>(path).then(({ data }) => data))
+  },
 }
 
 export type { ApiResponse }

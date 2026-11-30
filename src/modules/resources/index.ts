@@ -96,6 +96,19 @@ export interface SubResourceConfig {
 
 export const CLIENTE_GENERAL_DOC = '222222222222'
 
+export function normalizeProductionStatus(value: unknown): 'En proceso' | 'Finalizada' | 'Anulada' | null {
+  const normalized = String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+
+  if (normalized === 'en proceso') return 'En proceso'
+  if (normalized === 'finalizada') return 'Finalizada'
+  if (normalized === 'anulada') return 'Anulada'
+  return null
+}
+
 // ── Helpers ──────────────────────────────────────────────────────────────────
 const cop = (v: unknown): string =>
   v != null && v !== ''

@@ -61,6 +61,7 @@ function loadFromStorage(): Partial<AuthState> {
 }
 
 function clearStorage() {
+  api.clearCache()
   sessionStorage.removeItem(STORAGE_KEYS.user)
   sessionStorage.removeItem(STORAGE_KEYS.rol)
   sessionStorage.removeItem(STORAGE_KEYS.permisos)
