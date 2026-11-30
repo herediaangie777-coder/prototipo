@@ -35,14 +35,26 @@ describe('productionController', () => {
             estado: true,
             es_transformable: true,
             fecha_vencimiento: '2027-01-10',
+            id_producto_origen: 4,
             tipo_producto: 'Fresca',
+            unidad_medida: 'kg',
             id_categoria: 2,
+            categoria_origen: ' Calibre   2 ',
           }],
         }
       }
       if (sql.includes('SELECT 1 FROM public.usuarios')) return { rowCount: 1, rows: [{}] }
-      if (sql.includes('SELECT id_producto, peso_unidad_kg')) {
-        return { rowCount: 1, rows: [{ id_producto: 5, peso_unidad_kg: '0.500' }] }
+      if (sql.includes('SELECT p.id_producto, p.peso_unidad_kg')) {
+        return {
+          rowCount: 1,
+          rows: [{
+            id_producto: 5,
+            peso_unidad_kg: '0.500',
+            estado: true,
+            tipo_producto: 'Congelada',
+            categoria_salida: 'calibre 2',
+          }],
+        }
       }
       if (sql.includes('INSERT INTO public.produccion')) {
         return { rowCount: 1, rows: [{ id_produccion: 11, cantidad_estimada_congelada: 18 }] }
@@ -82,6 +94,10 @@ describe('productionController', () => {
     const productionInsert = client.query.mock.calls.find(([sql]) => sql.includes('INSERT INTO public.produccion'))[0]
     expect(sourceQuery).toContain('dc.id_producto')
     expect(sourceQuery).not.toContain('l.id_producto')
+    expect(client.query).toHaveBeenCalledWith(
+      expect.stringContaining('c.nombre_categoria AS categoria_salida'),
+      [5]
+    )
     expect(productionInsert).not.toContain('id_producto_resultado')
     expect(client.query).toHaveBeenCalledWith('COMMIT')
     expect(response.status).toHaveBeenCalledWith(201)
@@ -100,12 +116,24 @@ describe('productionController', () => {
           estado: true,
           es_transformable: true,
           fecha_vencimiento: '2027-01-10',
+          id_producto_origen: 4,
           tipo_producto: 'Fresca',
+          unidad_medida: 'kg',
           id_categoria: 2,
+          categoria_origen: 'Calibre 2',
         }],
       })
       .mockResolvedValueOnce({ rowCount: 1, rows: [{}] })
-      .mockResolvedValueOnce({ rowCount: 0, rows: [] })
+      .mockResolvedValueOnce({
+        rowCount: 1,
+        rows: [{
+          id_producto: 9,
+          peso_unidad_kg: '0.500',
+          estado: true,
+          tipo_producto: 'Congelada',
+          categoria_salida: 'Calibre 3',
+        }],
+      })
       .mockResolvedValueOnce({ rowCount: null, rows: [] })
     const response = createResponse()
 
@@ -115,8 +143,40 @@ describe('productionController', () => {
     }, response, vi.fn())
 
     expect(response.status).toHaveBeenCalledWith(400)
-    expect(response.json.mock.calls[0][0].error).toContain('mismo calibre')
+    expect(response.json.mock.calls[0][0].error).toContain('Calibre 3')
+    expect(response.json.mock.calls[0][0].error).toContain('Calibre 2')
     expect(client.query.mock.calls.some(([sql]) => sql.includes('UPDATE public.lotes'))).toBe(false)
+    expect(client.query).toHaveBeenCalledWith('ROLLBACK')
+  })
+
+  it('explains when a real source lot has no associated fresh product', async () => {
+    client.query
+      .mockResolvedValueOnce({ rowCount: null, rows: [] })
+      .mockResolvedValueOnce({
+        rowCount: 1,
+        rows: [{
+          id_lote: 7,
+          id_detalle_compra: 3,
+          cantidad_disponible: '20.00',
+          estado: true,
+          es_transformable: true,
+          fecha_vencimiento: '2027-01-10',
+          id_producto_origen: null,
+          tipo_producto: null,
+          unidad_medida: null,
+          id_categoria: null,
+        }],
+      })
+      .mockResolvedValueOnce({ rowCount: null, rows: [] })
+    const response = createResponse()
+
+    await createProduction({
+      user: { id: 3 },
+      body: { id_lote_origen: 7, id_producto_resultado: 5, cantidad_a_procesar: 10 },
+    }, response, vi.fn())
+
+    expect(response.status).toHaveBeenCalledWith(400)
+    expect(response.json.mock.calls[0][0].error).toContain('no tiene un producto asociado válido')
     expect(client.query).toHaveBeenCalledWith('ROLLBACK')
   })
 
@@ -136,11 +196,21 @@ describe('productionController', () => {
             observaciones: null,
             estado: 'En proceso',
             id_categoria: 2,
+            categoria_origen: 'Calibre 2',
           }],
         }
       }
-      if (sql.includes('SELECT id_producto, peso_unidad_kg')) {
-        return { rowCount: 1, rows: [{ id_producto: 6, peso_unidad_kg: '0.500', estado: true }] }
+      if (sql.includes('SELECT p.id_producto, p.peso_unidad_kg')) {
+        return {
+          rowCount: 1,
+          rows: [{
+            id_producto: 6,
+            peso_unidad_kg: '0.500',
+            estado: true,
+            tipo_producto: 'Congelada',
+            categoria_salida: 'calibre 2',
+          }],
+        }
       }
       if (sql.includes('SELECT cantidad_disponible FROM public.lotes')) {
         return { rowCount: 1, rows: [{ cantidad_disponible: '8.00' }] }

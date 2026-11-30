@@ -20,6 +20,10 @@ function positiveInteger(value) {
   return Number.isSafeInteger(number) && number > 0
 }
 
+function normalizeCaliberName(value) {
+  return String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase()
+}
+
 function estimatedUnits(quantityKg, lossKg, packWeightKg) {
   const netMilliKg = Math.round((Number(quantityKg) - Number(lossKg)) * 1000)
   const packMilliKg = Math.round(Number(packWeightKg) * 1000)
@@ -69,10 +73,12 @@ export async function createProduction(request, response, next) {
     await client.query('BEGIN')
     const sourceResult = await client.query(
       `SELECT l.id_lote, l.id_detalle_compra, l.cantidad_disponible, l.estado, l.es_transformable, l.fecha_vencimiento,
-              p.tipo_producto, p.id_categoria
+              p.id_producto AS id_producto_origen, p.tipo_producto, p.unidad_medida,
+              c.id_categoria, c.nombre_categoria AS categoria_origen
        FROM public.lotes l
-       JOIN public.detalle_compra dc ON dc.id_detalle_compra = l.id_detalle_compra
-       JOIN public.productos p ON p.id_producto = dc.id_producto
+       LEFT JOIN public.detalle_compra dc ON dc.id_detalle_compra = l.id_detalle_compra
+       LEFT JOIN public.productos p ON p.id_producto = dc.id_producto
+       LEFT JOIN public.categorias c ON c.id_categoria = p.id_categoria
        WHERE l.id_lote = $1
        FOR UPDATE OF l`,
       [id_lote_origen]
@@ -83,10 +89,30 @@ export async function createProduction(request, response, next) {
     }
 
     const source = sourceResult.rows[0]
-    if (!source.id_detalle_compra || !source.estado || !source.es_transformable || source.tipo_producto !== 'Fresca'
+    if (!source.id_detalle_compra) {
+      await rollback(client)
+      return badRequest(response, 'El lote de origen no tiene un detalle de compra válido.')
+    }
+    if (!source.id_producto_origen) {
+      await rollback(client)
+      return badRequest(response, 'El detalle de compra del lote no tiene un producto asociado válido.')
+    }
+    if (!source.id_categoria) {
+      await rollback(client)
+      return badRequest(response, `El producto ${source.id_producto_origen} asociado al lote no tiene un calibre/categoría válido.`)
+    }
+    if (!normalizeCaliberName(source.categoria_origen)) {
+      await rollback(client)
+      return badRequest(response, `La categoría del producto ${source.id_producto_origen} asociado al lote no tiene un nombre de calibre válido.`)
+    }
+    if (source.tipo_producto !== 'Fresca' || source.unidad_medida !== 'kg') {
+      await rollback(client)
+      return badRequest(response, `El producto ${source.id_producto_origen} asociado al lote no es fresa fresca por kilogramo.`)
+    }
+    if (!source.estado || !source.es_transformable
       || source.fecha_vencimiento < new Date().toISOString().slice(0, 10)) {
       await rollback(client)
-      return badRequest(response, 'Seleccione un lote activo, transformable, no vencido y de fresa fresca.')
+      return badRequest(response, 'Seleccione un lote activo, transformable y no vencido.')
     }
     if (Number(cantidad_a_procesar) > Number(source.cantidad_disponible)) {
       await rollback(client)
@@ -104,17 +130,31 @@ export async function createProduction(request, response, next) {
     }
 
     const productResult = await client.query(
-      `SELECT id_producto, peso_unidad_kg
-       FROM public.productos
-       WHERE id_producto = $1 AND id_categoria = $2 AND tipo_producto = 'Congelada' AND estado`,
-      [id_producto_resultado, source.id_categoria]
+      `SELECT p.id_producto, p.peso_unidad_kg, p.estado, p.tipo_producto, c.nombre_categoria AS categoria_salida
+       FROM public.productos p
+       LEFT JOIN public.categorias c ON c.id_categoria = p.id_categoria
+       WHERE p.id_producto = $1`,
+      [id_producto_resultado]
     )
     if (productResult.rowCount === 0) {
       await rollback(client)
-      return badRequest(response, 'Seleccione una presentación congelada activa del mismo calibre que el lote de origen.')
+      return badRequest(response, 'La presentación congelada seleccionada no existe.')
     }
 
     const outputProduct = productResult.rows[0]
+    if (outputProduct.tipo_producto !== 'Congelada' || !outputProduct.estado) {
+      await rollback(client)
+      return badRequest(response, 'Seleccione una presentación congelada activa.')
+    }
+    if (!normalizeCaliberName(outputProduct.categoria_salida)) {
+      await rollback(client)
+      return badRequest(response, `La presentación ${outputProduct.id_producto} no tiene un calibre/categoría válido.`)
+    }
+    if (normalizeCaliberName(outputProduct.categoria_salida) !== normalizeCaliberName(source.categoria_origen)) {
+      await rollback(client)
+      return badRequest(response, `El calibre de salida (${outputProduct.categoria_salida}) no coincide con el calibre del lote de origen (${source.categoria_origen}). Seleccione una presentación del mismo calibre.`)
+    }
+
     const estimatedBags = estimatedUnits(cantidad_a_procesar, merma_estimada, outputProduct.peso_unidad_kg)
     if (estimatedBags < 1) {
       await rollback(client)
@@ -178,13 +218,14 @@ export async function updateProduction(request, response, next) {
   try {
     await client.query('BEGIN')
     const orderResult = await client.query(
-      `SELECT pr.*, origen.id_categoria,
+      `SELECT pr.*, origen.id_categoria, origen_categoria.nombre_categoria AS categoria_origen,
               output_detail.id_detalle_produccion, output_detail.id_producto
        FROM public.produccion pr
        JOIN public.lotes lote_origen ON lote_origen.id_lote = pr.id_lote_origen
        JOIN public.detalle_compra source_detail
          ON source_detail.id_detalle_compra = lote_origen.id_detalle_compra
        JOIN public.productos origen ON origen.id_producto = source_detail.id_producto
+       JOIN public.categorias origen_categoria ON origen_categoria.id_categoria = origen.id_categoria
        LEFT JOIN LATERAL (
          SELECT dp.id_detalle_produccion, dp.id_producto
          FROM public.detalle_produccion dp
@@ -223,17 +264,30 @@ export async function updateProduction(request, response, next) {
     }
 
     const productResult = await client.query(
-      `SELECT id_producto, peso_unidad_kg, estado
-       FROM public.productos
-       WHERE id_producto = $1 AND id_categoria = $2 AND tipo_producto = 'Congelada'`,
-      [nextProductId, order.id_categoria]
+      `SELECT p.id_producto, p.peso_unidad_kg, p.estado, p.tipo_producto, c.nombre_categoria AS categoria_salida
+       FROM public.productos p
+       LEFT JOIN public.categorias c ON c.id_categoria = p.id_categoria
+       WHERE p.id_producto = $1`,
+      [nextProductId]
     )
-    if (productResult.rowCount === 0
-      || (!productResult.rows[0].estado && nextProductId !== Number(order.id_producto))) {
+    if (productResult.rowCount === 0) {
       await rollback(client)
-      return badRequest(response, 'Seleccione una presentación congelada activa del mismo calibre que el lote de origen.')
+      return badRequest(response, 'La presentación congelada seleccionada no existe.')
     }
     const outputProduct = productResult.rows[0]
+    if (outputProduct.tipo_producto !== 'Congelada'
+      || (!outputProduct.estado && nextProductId !== Number(order.id_producto))) {
+      await rollback(client)
+      return badRequest(response, 'Seleccione una presentación congelada activa.')
+    }
+    if (!normalizeCaliberName(outputProduct.categoria_salida)) {
+      await rollback(client)
+      return badRequest(response, `La presentación ${outputProduct.id_producto} no tiene un calibre/categoría válido.`)
+    }
+    if (normalizeCaliberName(outputProduct.categoria_salida) !== normalizeCaliberName(order.categoria_origen)) {
+      await rollback(client)
+      return badRequest(response, `El calibre de salida (${outputProduct.categoria_salida}) no coincide con el calibre del lote de origen (${order.categoria_origen}). Seleccione una presentación del mismo calibre.`)
+    }
     const estimatedBags = estimatedUnits(nextQuantity, nextLoss, outputProduct.peso_unidad_kg)
     if (estimatedBags < 1) {
       await rollback(client)

@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useMemo } from 'react'
+import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import {
   ConfirmModal,
   EditBtn,
@@ -18,7 +18,7 @@ import { api, isApiMode } from '@/data/services/api'
 import { useAuth } from '@/data/services/authContext'
 import { formatDate, productoNombre as buildProductName } from '@/data/format'
 import { localDateString } from '@/data/dates'
-import { estimateFrozenBags } from '@/data/production'
+import { estimateFrozenBags, normalizeCaliberName, sameCaliberName, validateProductionSourceLot } from '@/data/production'
 import { ProductImage, safeImageUrl } from '@/components/ProductImage'
 import type { ResourceConfig, SubResourceConfig, ColumnConfig, FieldConfig, DetailFieldConfig, Row } from '@/modules/resources'
 import { CLIENTE_GENERAL_DOC, normalizeProductionStatus } from '@/modules/resources'
@@ -27,6 +27,7 @@ type FormValues = Record<string, string | number | boolean>
 type FormErrors = Record<string, string>
 type FkOption = { value: string | number; label: string; data?: Row }
 type FkOptionsMap = Record<string, FkOption[]>
+type FkFieldLoadResult = { options: FkOption[]; warnings: string[] }
 
 // ── Formatting helpers ────────────────────────────────────────────────────────
 
@@ -100,37 +101,48 @@ async function loadFkField(
   field: FieldConfig,
   filterParams?: Record<string, string>,
   categories?: Row[],
-): Promise<FkOption[]> {
-  if (!field.fkEndpoint) return []
-  try {
-    const [items, categoryRows, sourceProducts] = await Promise.all([
-      api.list<Row>(field.fkEndpoint, filterParams),
-      field.fkEndpoint === 'productos'
+  refresh = false,
+): Promise<FkFieldLoadResult> {
+  if (!field.fkEndpoint) return { options: [], warnings: [] }
+  const isProductionSourceLot = field.key === 'id_lote_origen'
+  const [items, categoryRows] = await Promise.all([
+    isProductionSourceLot
+      ? api.getVLotes<Row>(filterParams, { refresh })
+      : api.list<Row>(field.fkEndpoint, filterParams),
+    field.fkEndpoint === 'productos' || isProductionSourceLot
         ? categories ? Promise.resolve(categories) : api.list<Row>('categorias')
         : Promise.resolve([] as Row[]),
-      field.key === 'id_lote_origen' ? api.list<Row>('productos') : Promise.resolve([] as Row[]),
-    ])
-    let filteredItems = items
-    if (field.key === 'id_producto_resultado') {
-      filteredItems = items.filter(item => item.tipo_producto === 'Congelada' && Number(item.peso_unidad_kg) > 0)
-    }
-    return filteredItems.map(item => ({
+  ])
+  let filteredItems = items
+  const warnings: string[] = []
+  if (isProductionSourceLot) {
+    const categoryIds = new Set(categoryRows.map(category => Number(category.id_categoria)))
+    filteredItems = []
+    items.forEach(item => {
+      const validation = validateProductionSourceLot(item, categoryIds, localDateString())
+      if (validation.eligible) {
+        filteredItems.push(item)
+      } else if (validation.dataIssue) {
+        warnings.push(validation.dataIssue)
+      }
+    })
+  } else if (field.key === 'id_producto_resultado') {
+    filteredItems = items.filter(item => item.tipo_producto === 'Congelada' && Number(item.peso_unidad_kg) > 0)
+  }
+  const options = filteredItems.map(item => {
+    const category = categoryRows.find(row => Number(row.id_categoria) === Number(item.id_categoria))
+    const optionData = { ...item, nombre_categoria: category?.nombre_categoria }
+    return {
       value: item[field.fkValueKey!] as string | number,
-      data: field.key === 'id_lote_origen'
-        ? {
-          ...item,
-          id_categoria_origen: sourceProducts.find(product => String(product.id_producto) === String(item.id_producto))?.id_categoria,
-        }
-        : item,
+      data: optionData,
       label: field.fkLabelFormatter
-        ? field.fkLabelFormatter(item, categoryRows)
+        ? field.fkLabelFormatter(optionData, categoryRows)
         : field.fkEndpoint === 'productos'
           ? buildProductName(item, categoryRows)
           : String(item[field.fkLabelKey!]),
-    }))
-  } catch {
-    return []
-  }
+    }
+  })
+  return { options, warnings }
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -158,6 +170,10 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
   const [errors, setErrors] = useState<FormErrors>({})
   const [confirmDelete, setConfirmDelete] = useState<Row | null>(null)
   const [fkOptions, setFkOptions] = useState<FkOptionsMap>({})
+  const [fkLoading, setFkLoading] = useState<Record<string, boolean>>({})
+  const [fkErrors, setFkErrors] = useState<Record<string, string>>({})
+  const [fkWarnings, setFkWarnings] = useState<Record<string, string[]>>({})
+  const fkRequestIds = useRef<Record<string, number>>({})
 
   // Sub-resource state
   const [subResourceData, setSubResourceData] = useState<Record<string, Row[]>>({})
@@ -222,27 +238,61 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
 
   // ── FK options loading ──────────────────────────────────────────────────────
 
+  const loadFkOptionsForField = useCallback(async (
+    field: FieldConfig,
+    filterParams?: Record<string, string>,
+    refresh = false,
+  ) => {
+    const requestId = (fkRequestIds.current[field.key] ?? 0) + 1
+    fkRequestIds.current[field.key] = requestId
+    setFkLoading(prev => ({ ...prev, [field.key]: true }))
+    setFkErrors(prev => {
+      const next = { ...prev }
+      delete next[field.key]
+      return next
+    })
+    if (refresh && field.key === 'id_lote_origen') {
+      setFkOptions(prev => ({ ...prev, [field.key]: [] }))
+      setFkWarnings(prev => ({ ...prev, [field.key]: [] }))
+    }
+
+    try {
+      const result = await loadFkField(field, filterParams, undefined, refresh)
+      if (fkRequestIds.current[field.key] !== requestId) return
+      setFkOptions(prev => ({ ...prev, [field.key]: result.options }))
+      setSubFkOptions(prev => ({ ...prev, [field.key]: result.options }))
+      setFkWarnings(prev => ({ ...prev, [field.key]: result.warnings }))
+    } catch (err) {
+      if (fkRequestIds.current[field.key] !== requestId) return
+      setFkOptions(prev => ({ ...prev, [field.key]: [] }))
+      setSubFkOptions(prev => ({ ...prev, [field.key]: [] }))
+      setFkWarnings(prev => ({ ...prev, [field.key]: [] }))
+      setFkErrors(prev => ({
+        ...prev,
+        [field.key]: err instanceof Error ? err.message : 'No se pudieron cargar las opciones.',
+      }))
+    } finally {
+      if (fkRequestIds.current[field.key] === requestId) {
+        setFkLoading(prev => ({ ...prev, [field.key]: false }))
+      }
+    }
+  }, [])
+
   const loadAllFkOptions = useCallback(async () => {
     const allFields = [...config.fields]
     if (config.subResources) {
       config.subResources.forEach(sub => allFields.push(...sub.fields))
     }
     const selectFields = allFields.filter(f => f.type === 'select' && f.fkEndpoint)
-    const options: FkOptionsMap = {}
-    await Promise.all(selectFields.map(async field => {
-      options[field.key] = await loadFkField(field)
-    }))
-    setFkOptions(options)
-    setSubFkOptions(options)
-  }, [config.fields, config.subResources])
+    await Promise.all(selectFields.map(field => loadFkOptionsForField(field)))
+  }, [config.fields, config.subResources, loadFkOptionsForField])
 
-  useEffect(() => { if (isApiMode) loadAllFkOptions() }, [loadAllFkOptions])
+  useEffect(() => { if (isApiMode) void loadAllFkOptions() }, [loadAllFkOptions])
 
   const reloadDependentOptions = useCallback(async (field: FieldConfig, filterValue: string) => {
     if (!field.fkEndpoint || !field.filterKey) return
-    const options = await loadFkField(field, { [field.filterKey]: filterValue })
-    setFkOptions(prev => ({ ...prev, [field.key]: options }))
-  }, [])
+    await loadFkOptionsForField(field, { [field.filterKey]: filterValue })
+  }, [loadFkOptionsForField])
 
   // ── Sub-resource loading ───────────────────────────────────────────────────
 
@@ -301,7 +351,7 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
   const selectedSourceLot = fkOptions.id_lote_origen?.find(
     option => String(option.value) === String(values.id_lote_origen ?? ''),
   )?.data
-  const selectedSourceCategoryId = selectedSourceLot?.id_categoria_origen
+  const selectedSourceCaliber = normalizeCaliberName(selectedSourceLot?.nombre_categoria)
   const productionNetKg = Number(values.cantidad_a_procesar ?? 0) - Number(values.merma_estimada ?? 0)
   const productionEstimatedBags = config.endpoint === 'produccion'
     ? estimateFrozenBags(
@@ -330,6 +380,10 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
     setValues(init)
     setErrors({})
     setModal('new')
+    if (config.endpoint === 'produccion') {
+      const sourceLotField = config.fields.find(field => field.key === 'id_lote_origen')
+      if (sourceLotField) void loadFkOptionsForField(sourceLotField, undefined, true)
+    }
   }
 
   const openEdit = (row: Row) => {
@@ -417,6 +471,14 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
   const save = async () => {
     const fieldList = getVisibleFields(config.fields, modal === 'edit', values)
     const newErrors = validateForm(fieldList, values, modal === 'edit')
+    if (config.endpoint === 'produccion' && modal === 'new' && values.id_lote_origen) {
+      if (!selectedSourceLot) {
+        newErrors.id_lote_origen = 'El lote de origen ya no está disponible o no tiene un producto/calibre válido. Actualice las opciones y seleccione otro lote.'
+      } else if (selectedOutputProduct
+        && !sameCaliberName(selectedSourceLot.nombre_categoria, selectedOutputProduct.nombre_categoria)) {
+        newErrors.id_producto_resultado = 'El calibre de la presentación de salida no coincide con el del lote de origen. Seleccione una presentación del mismo calibre.'
+      }
+    }
     if (Object.keys(newErrors).length) { setErrors(newErrors); return }
 
     let payload = buildPayload(fieldList, values)
@@ -770,7 +832,7 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
                 <>
                   <select
                     className={`select ${errors[field.key] ? 'input-error' : ''}`}
-                    disabled={Boolean(field.fkEndpoint && !fkOptions[field.key]?.length)}
+                    disabled={Boolean(field.fkEndpoint && (fkLoading[field.key] || !fkOptions[field.key]?.length))}
                     value={String(values[field.key] ?? '')}
                     onChange={e => {
                       const val = e.target.value
@@ -786,21 +848,18 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
                       })
                     }}
                   >
-                    <option value="">Seleccione...</option>
+                    <option value="">
+                      {fkLoading[field.key] ? 'Cargando opciones...' : field.key === 'id_lote_origen' && !fkOptions[field.key]?.length ? 'No hay lotes elegibles' : 'Seleccione...'}
+                    </option>
                     {(field.options ?? fkOptions[field.key] ?? [])
                       .filter(option => {
                         if (config.endpoint !== 'produccion') return true
-                        if (field.key === 'id_lote_origen') {
-                          return Boolean(option.data?.estado) && Boolean(option.data?.es_transformable)
-                            && Number(option.data?.cantidad_disponible) > 0
-                            && String(option.data?.fecha_vencimiento) >= localDateString()
-                        }
                         if (field.key === 'id_producto_resultado') {
                           const currentSelection = modal === 'edit'
                             && String(option.value) === String(values.id_producto_resultado ?? '')
                           return (Boolean(option.data?.estado) || currentSelection)
-                            && (selectedSourceCategoryId === undefined
-                              || Number(option.data?.id_categoria) === Number(selectedSourceCategoryId))
+                            && (currentSelection || (selectedSourceCaliber !== ''
+                              && sameCaliberName(selectedSourceLot?.nombre_categoria, option.data?.nombre_categoria)))
                         }
                         return true
                       })
@@ -809,6 +868,22 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
                       ))}
                   </select>
                   {errors[field.key] && <small className="field-error">{errors[field.key]}</small>}
+                  {fkErrors[field.key] && (
+                    <small className="field-error" role="alert">
+                      {fkErrors[field.key]}
+                      {field.key === 'id_lote_origen' && ' Cierre y vuelva a abrir el formulario para volver a intentar.'}
+                    </small>
+                  )}
+                  {fkWarnings[field.key]?.length > 0 && (
+                    <small className="muted" role="status">
+                      Se omitieron lotes por datos de origen/calibre incompletos: {fkWarnings[field.key].slice(0, 3).join(' ')}
+                      {fkWarnings[field.key].length > 3 ? ` Y ${fkWarnings[field.key].length - 3} más.` : ''}
+                    </small>
+                  )}
+                  {field.key === 'id_lote_origen' && !fkLoading[field.key] && !fkErrors[field.key]
+                    && !fkOptions[field.key]?.length && !fkWarnings[field.key]?.length && (
+                      <small className="muted">No hay lotes reales activos, con stock y vigencia disponibles para producción.</small>
+                    )}
                 </>
               ) : field.type === 'switch' ? (
                 <Toggle active={Boolean(values[field.key])} onChange={() => setValues(prev => ({ ...prev, [field.key]: !prev[field.key] }))} />

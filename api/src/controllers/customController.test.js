@@ -163,6 +163,8 @@ describe('getVLotes', () => {
     const [sql, values] = pool.query.mock.calls[0]
     expect(sql).toContain('FROM public.lotes l')
     expect(sql).toContain('COALESCE(dc.id_producto, dp.id_producto) AS id_producto')
+    expect(sql).toContain('p.id_categoria, p.tipo_producto, p.unidad_medida')
+    expect(sql).toContain('LEFT JOIN public.productos p ON p.id_producto = COALESCE(dc.id_producto, dp.id_producto)')
     expect(sql).not.toContain('l.id_producto')
     expect(values).toEqual(['8'])
     expect(response.status).toHaveBeenCalledWith(200)

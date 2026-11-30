@@ -208,10 +208,12 @@ export async function getVLotes(request, response, next) {
     let sql = `SELECT l.id_lote, l.numero_lote, l.id_detalle_compra, l.id_detalle_produccion,
                       l.fecha_ingreso, l.fecha_vencimiento, l.tipo_empaque, l.cantidad_disponible,
                       l.id_ubicacion, l.es_transformable, l.estado,
-                      COALESCE(dc.id_producto, dp.id_producto) AS id_producto
+                      COALESCE(dc.id_producto, dp.id_producto) AS id_producto,
+                      p.id_categoria, p.tipo_producto, p.unidad_medida
                FROM public.lotes l
                LEFT JOIN public.detalle_compra dc ON dc.id_detalle_compra = l.id_detalle_compra
-               LEFT JOIN public.detalle_produccion dp ON dp.id_detalle_produccion = l.id_detalle_produccion`
+               LEFT JOIN public.detalle_produccion dp ON dp.id_detalle_produccion = l.id_detalle_produccion
+               LEFT JOIN public.productos p ON p.id_producto = COALESCE(dc.id_producto, dp.id_producto)`
     if (conditions.length > 0) {
       sql += ` WHERE ${conditions.join(' AND ')}`
     }

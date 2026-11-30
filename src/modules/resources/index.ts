@@ -532,7 +532,7 @@ export const produccionResource: ResourceConfig = {
       fkEndpoint: 'lotes',
       fkLabelKey: 'numero_lote',
       fkValueKey: 'id_lote',
-      fkLabelFormatter: row => `${String(row.numero_lote)} · ${Number(row.cantidad_disponible).toLocaleString('es-CO')} kg disponibles · vence ${String(row.fecha_vencimiento)}`,
+      fkLabelFormatter: row => `${String(row.numero_lote)} · ${String(row.nombre_categoria ?? 'Calibre no identificado')} · ${Number(row.cantidad_disponible).toLocaleString('es-CO')} kg disponibles · vence ${String(row.fecha_vencimiento)}`,
       hiddenOnEdit: true,
     },
     {

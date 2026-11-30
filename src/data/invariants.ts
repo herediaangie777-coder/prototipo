@@ -1,4 +1,5 @@
 import type { AppState } from './types'
+import { sameCaliberName } from './production'
 
 const near = (a: number, b: number) => Math.abs(a - b) <= 0.02
 
@@ -94,8 +95,14 @@ export function checkInvariants(state: AppState): void {
     if (lot.fecha_vencimiento < lot.fecha_ingreso) throw new Error(`Fechas inválidas para el lote ${lot.numero_lote}.`)
     const sourceQuantity = sourcePurchase?.cantidad ?? sourceProduction?.cantidad_obtenida ?? 0
     if (lot.cantidad_disponible < 0 || lot.cantidad_disponible > sourceQuantity) throw new Error(`Cantidad inválida para el lote ${lot.numero_lote}`)
-    if (sourcePurchase && state.productos.find(row => row.id_producto === sourcePurchase.id_producto)?.unidad_medida !== 'kg') {
-      throw new Error(`El lote ${lot.numero_lote} no tiene origen fresco.`)
+    if (sourcePurchase) {
+      const sourceProduct = state.productos.find(row => row.id_producto === sourcePurchase.id_producto)
+      if (!sourceProduct || sourceProduct.tipo_producto !== 'Fresca' || sourceProduct.unidad_medida !== 'kg') {
+        throw new Error(`El lote ${lot.numero_lote} no está asociado a un producto de fresa fresca válido.`)
+      }
+      if (!state.categorias.some(row => row.id_categoria === sourceProduct.id_categoria)) {
+        throw new Error(`El producto de origen del lote ${lot.numero_lote} no tiene un calibre válido.`)
+      }
     }
     if (sourceProduction && state.productos.find(row => row.id_producto === sourceProduction.id_producto)?.unidad_medida !== 'bolsa') {
       throw new Error(`El lote ${lot.numero_lote} no tiene origen congelado.`)
@@ -116,7 +123,11 @@ export function checkInvariants(state: AppState): void {
     if (production.estado === 'Finalizada' || (production.estado === 'Anulada' && production.fecha_finalizacion)) {
       if (details.length !== 1 || production.merma === null || production.fecha_finalizacion === null) throw new Error(`Orden finalizada ${production.id_produccion} incompleta.`)
       const outputProduct = state.productos.find(row => row.id_producto === details[0].id_producto)
-      if (!outputProduct || outputProduct.tipo_producto !== 'Congelada' || outputProduct.id_categoria !== sourceProduct.id_categoria
+      const sourceCaliber = state.categorias.find(row => row.id_categoria === sourceProduct.id_categoria)?.nombre_categoria
+      const outputCaliber = outputProduct
+        ? state.categorias.find(row => row.id_categoria === outputProduct.id_categoria)?.nombre_categoria
+        : undefined
+      if (!outputProduct || outputProduct.tipo_producto !== 'Congelada' || !sameCaliberName(sourceCaliber, outputCaliber)
         || details[0].unidad_medida !== 'bolsa' || outputProduct.peso_unidad_kg === null) {
         throw new Error(`Producto de salida inválido en orden ${production.id_produccion}.`)
       }

@@ -54,7 +54,7 @@ function cachedRead<T>(path: string, load: () => Promise<T>): Promise<T> {
   let requestPromise: Promise<T>
   requestPromise = load()
     .then(value => {
-      if (generation === readCacheGeneration) {
+      if (generation === readCacheGeneration && pendingReads.get(key) === requestPromise) {
         readCache.set(key, { value, expiresAt: Date.now() + READ_CACHE_TTL_MS })
         if (readCache.size > READ_CACHE_MAX_ENTRIES) {
           const oldest = readCache.keys().next()
@@ -68,6 +68,13 @@ function cachedRead<T>(path: string, load: () => Promise<T>): Promise<T> {
     })
   pendingReads.set(key, requestPromise)
   return requestPromise
+}
+
+function refreshedRead<T>(path: string, load: () => Promise<T>): Promise<T> {
+  const key = getReadCacheKey(path)
+  readCache.delete(key)
+  pendingReads.delete(key)
+  return cachedRead(path, load)
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -212,11 +219,15 @@ export const api = {
     return cachedRead(path, () => request<ApiResponse<T[]>>(path).then(({ data }) => data))
   },
 
-  getVLotes: <T = Record<string, unknown>>(params?: Record<string, string>) => {
+  getVLotes: <T = Record<string, unknown>>(
+    params?: Record<string, string>,
+    options?: { refresh?: boolean },
+  ) => {
     const entries = Object.entries(params ?? {}).sort(([a], [b]) => a.localeCompare(b))
     const query = entries.length ? '?' + new URLSearchParams(entries).toString() : ''
     const path = `/v_lotes${query}`
-    return cachedRead(path, () => request<ApiResponse<T[]>>(path).then(({ data }) => data))
+    const load = () => request<ApiResponse<T[]>>(path).then(({ data }) => data)
+    return options?.refresh ? refreshedRead(path, load) : cachedRead(path, load)
   },
 
   getProductLots: <T = Record<string, unknown>>(id: number) => {

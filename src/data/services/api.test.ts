@@ -79,6 +79,26 @@ describe('api service', () => {
     expect(mockFetch).toHaveBeenCalledTimes(1)
   })
 
+  it('refreshes lot data instead of reusing a cached response', async () => {
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ data: [{ id_lote: 5, numero_lote: 'L-005' }] }),
+        headers: { get: () => 'application/json' },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ data: [{ id_lote: 6, numero_lote: 'L-006' }] }),
+        headers: { get: () => 'application/json' },
+      })
+
+    await expect(api.getVLotes()).resolves.toEqual([{ id_lote: 5, numero_lote: 'L-005' }])
+    await expect(api.getVLotes(undefined, { refresh: true })).resolves.toEqual([{ id_lote: 6, numero_lote: 'L-006' }])
+    await expect(api.getVLotes()).resolves.toEqual([{ id_lote: 6, numero_lote: 'L-006' }])
+
+    expect(mockFetch).toHaveBeenCalledTimes(2)
+  })
+
   it('invalidates cached lists after a successful update', async () => {
     mockFetch
       .mockResolvedValueOnce({
