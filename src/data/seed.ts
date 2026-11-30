@@ -84,7 +84,7 @@ export function createDemoSeed(): AppState {
   for (const pair of permisos_privilegios) roles_x_permisos.push({ id_rol: 1, ...pair })
   const roleAssignments: Record<number, string[]> = {
     2: ['Productos:Consultar', 'Productos:Filtrar', 'Clientes:Consultar', 'Clientes:Filtrar', 'Clientes:Registrar', 'Clientes:Ver detalle', 'Clientes:Editar',
-      'Ventas:Consultar', 'Ventas:Filtrar', 'Ventas:Registrar', 'Ventas:Ver detalle', 'Ventas:Anular', 'Ventas:Exportar'],
+      'Ventas:Consultar', 'Ventas:Filtrar', 'Ventas:Registrar', 'Ventas:Ver detalle', 'Ventas:Editar', 'Ventas:Anular', 'Ventas:Exportar'],
     3: ['Productos:Consultar', 'Productos:Filtrar', 'Proveedores:Consultar', 'Proveedores:Filtrar',
       'Compras:Consultar', 'Compras:Filtrar', 'Compras:Registrar', 'Compras:Ver detalle', 'Compras:Editar', 'Compras:Asociar lote',
       'Producción:Consultar', 'Producción:Filtrar',

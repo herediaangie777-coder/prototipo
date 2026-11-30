@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { Ic, P, Field, Modal, ConfirmModal, Pagination, SearchBar, ViewBtn, TrashBtn, FilterPopover, EditBtn } from '@/components/shared'
+import { Ic, P, Field, Modal, ConfirmModal, Pagination, SearchBar, ViewBtn, TrashBtn, FilterPopover, EditBtn, PrintBtn } from '@/components/shared'
 import { useToast } from '@/components/toast'
 import { api, isApiMode } from '@/data/services/api'
 import { useAuth } from '@/data/services/authContext'
@@ -75,6 +75,8 @@ export function VentasPage() {
   const [detailLines, setDetailLines] = useState<Row[]>([])
   const [detailPagos, setDetailPagos] = useState<Row[]>([])
   const [detailLoading, setDetailLoading] = useState(false)
+  const [detailError, setDetailError] = useState('')
+  const [printAfterDetail, setPrintAfterDetail] = useState(false)
   const [editingSale, setEditingSale] = useState<Row | null>(null)
 
   // Anular venta
@@ -126,17 +128,35 @@ export function VentasPage() {
 
   useEffect(() => { loadData() }, [loadData])
   useEffect(() => { if (view === 'historial') loadVentas() }, [view, loadVentas])
+  useEffect(() => {
+    if (!printAfterDetail || detailLoading || detailError) return
+    const frame = window.requestAnimationFrame(() => {
+      window.print()
+      setPrintAfterDetail(false)
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [printAfterDetail, detailLoading, detailError])
 
   // ── Open detail ────────────────────────────────────────────────────────────
-  const openDetail = async (row: Row) => {
-    setDetailRow(row); setDetailLoading(true)
+  const openDetail = async (row: Row, printTicket = false) => {
+    setDetailRow(row)
+    setDetailLoading(true)
+    setDetailError('')
+    setPrintAfterDetail(printTicket)
     try {
       const [lines, pagos] = await Promise.all([
         api.list<Row>('detalle_venta', { id_venta: String(row.id_venta) }),
         api.list<Row>('pagos_venta', { id_venta: String(row.id_venta) }),
       ])
       setDetailLines(lines); setDetailPagos(pagos)
-    } catch { setDetailLines([]); setDetailPagos([]) }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'No se pudo cargar el detalle de la venta.'
+      setDetailLines([])
+      setDetailPagos([])
+      setDetailError(message)
+      setPrintAfterDetail(false)
+      toast('error', 'No se pudo cargar el detalle', message)
+    }
     finally { setDetailLoading(false) }
   }
 
@@ -375,6 +395,7 @@ export function VentasPage() {
                       <td>
                         <div className="actions">
                           {canView && <ViewBtn onClick={() => openDetail(v)} />}
+                          {canView && <PrintBtn onClick={() => openDetail(v, true)} />}
                           {canUpdate && Boolean(v.estado) && <EditBtn onClick={() => openEditSale(v)} />}
                           {canAnular && Boolean(v.estado) && (
                             <TrashBtn title="Anular venta" onClick={() => { setAnularRow(v); setMotivo('') }} />
@@ -392,60 +413,79 @@ export function VentasPage() {
         )}
 
         {/* ── Detail modal (read-only) ──────────────────────────────────────── */}
-        <Modal open={!!detailRow} title={`Detalle — Venta V-${String(detailRow?.id_venta ?? '').padStart(4, '0')}`} onClose={() => setDetailRow(null)} wide>
+        <Modal open={!!detailRow} title={`Detalle — Venta V-${String(detailRow?.id_venta ?? '').padStart(4, '0')}`} onClose={() => { setDetailRow(null); setPrintAfterDetail(false) }} wide>
           {detailRow && (
             <>
-              <div className="detail-grid">
-                <div className="detail-row"><span>Cliente</span><strong>{String(clientes.find(c => String(c.numero_documento) === String(detailRow.numero_documento))?.nombre_cliente ?? '—')}<small style={{ display: 'block', color: 'var(--text-muted)' }}>{String(detailRow.numero_documento)}</small></strong></div>
-                <div className="detail-row"><span>Tipo de venta</span><strong>{String(detailRow.tipo_venta)}</strong></div>
-                <div className="detail-row"><span>Fecha</span><strong>{formatDate(detailRow.fecha_venta)}</strong></div>
-                <div className="detail-row"><span>IVA</span><strong>{detailRow.iva != null ? cop(Number(detailRow.iva)) : '—'}</strong></div>
-                <div className="detail-row"><span>Descuento</span><strong>{detailRow.descuento_total != null ? cop(Number(detailRow.descuento_total)) : '—'}</strong></div>
-                <div className="detail-row"><span>Total</span><strong>{detailRow.total_pagar != null ? cop(Number(detailRow.total_pagar)) : '—'}</strong></div>
-                <div className="detail-row"><span>Estado</span><strong>{detailRow.estado ? 'Registrada' : 'Anulada'}</strong></div>
-                {detailRow.motivo_anulacion != null && String(detailRow.motivo_anulacion) !== '' && <div className="detail-row"><span>Motivo anulación</span><strong style={{ color: 'var(--danger-text)' }}>{String(detailRow.motivo_anulacion)}</strong></div>}
+              <div className="ticket-print">
+                <header className="ticket-header">
+                  <strong>Fresas del Oriente</strong>
+                  <span>Comprobante de venta V-{String(detailRow.id_venta).padStart(4, '0')}</span>
+                  <span>{formatDate(detailRow.fecha_venta)}</span>
+                </header>
+                <div className="detail-grid">
+                  <div className="detail-row"><span>Cliente</span><strong>{String(clientes.find(c => String(c.numero_documento) === String(detailRow.numero_documento))?.nombre_cliente ?? '—')}<small style={{ display: 'block', color: 'var(--text-muted)' }}>{String(detailRow.numero_documento)}</small></strong></div>
+                  <div className="detail-row"><span>Tipo de venta</span><strong>{String(detailRow.tipo_venta)}</strong></div>
+                  <div className="detail-row"><span>Estado</span><strong>{detailRow.estado ? 'Registrada' : 'Anulada'}</strong></div>
+                  <div className="detail-row"><span>IVA</span><strong>{detailRow.iva != null ? cop(Number(detailRow.iva)) : '—'}</strong></div>
+                  <div className="detail-row"><span>Descuento</span><strong>{detailRow.descuento_total != null ? cop(Number(detailRow.descuento_total)) : '—'}</strong></div>
+                  <div className="detail-row"><span>Total</span><strong>{detailRow.total_pagar != null ? cop(Number(detailRow.total_pagar)) : '—'}</strong></div>
+                  {detailRow.motivo_anulacion != null && String(detailRow.motivo_anulacion) !== '' && <div className="detail-row"><span>Motivo anulación</span><strong style={{ color: 'var(--danger-text)' }}>{String(detailRow.motivo_anulacion)}</strong></div>}
+                </div>
+
+                <h3 style={{ margin: '20px 0 10px', fontSize: 14, fontWeight: 700 }}>Productos</h3>
+                {detailLoading ? (
+                  <div className="loading-state" style={{ padding: '12px 0' }}><Ic d={P.sync} size={18} style={{ animation: 'spin 1s linear infinite' }} /></div>
+                ) : detailError ? (
+                  <p className="field-error" role="alert">{detailError}</p>
+                ) : detailLines.length > 0 ? (
+                  <div className="card table-scroll" style={{ marginBottom: 16 }}>
+                    <table className="data-table">
+                      <thead><tr><th>Producto</th><th>Lote</th><th>Cantidad</th><th>Unidad</th><th>P. Unitario</th><th>Subtotal</th></tr></thead>
+                      <tbody>
+                        {detailLines.map(line => (
+                          <tr key={String(line.id_detalle_venta)}>
+                            <td>{productoNombre(
+                              productos.find(product => Number(product.id_producto) === Number(line.id_producto)) ?? { id_producto: line.id_producto },
+                              categorias,
+                            )}</td>
+                            <td>{line.id_lote == null ? '—' : `Lote #${String(line.id_lote)}`}</td>
+                            <td>{Number(line.cantidad)}</td>
+                            <td>{String(line.unidad_medida)}</td>
+                            <td>{line.precio_unitario != null ? cop(Number(line.precio_unitario)) : '—'}</td>
+                            <td>{(line.cantidad != null && line.precio_unitario != null) ? cop(Number(line.cantidad) * Number(line.precio_unitario)) : '—'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : <p className="muted">No hay líneas registradas.</p>}
+
+                {!detailError && (
+                  <>
+                    <h3 style={{ margin: '0 0 10px', fontSize: 14, fontWeight: 700 }}>Pagos</h3>
+                    {detailPagos.length > 0 ? (
+                      <div className="card table-scroll">
+                        <table className="data-table">
+                          <thead><tr><th>Método</th><th>Monto recibido</th><th>Referencia</th></tr></thead>
+                          <tbody>
+                            {detailPagos.map(p => (
+                              <tr key={String(p.id_pago_venta)}>
+                                <td>{String(p.metodo_pago)}</td>
+                                <td>{p.monto_recibido != null ? cop(Number(p.monto_recibido)) : '—'}</td>
+                                <td>{String(p.referencia ?? '—')}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : <p className="muted">No hay pagos registrados.</p>}
+                  </>
+                )}
               </div>
-
-              <h3 style={{ margin: '20px 0 10px', fontSize: 14, fontWeight: 700 }}>Productos</h3>
-              {detailLoading ? (
-                <div className="loading-state" style={{ padding: '12px 0' }}><Ic d={P.sync} size={18} style={{ animation: 'spin 1s linear infinite' }} /></div>
-              ) : detailLines.length > 0 ? (
-                <div className="card table-scroll" style={{ marginBottom: 16 }}>
-                  <table className="data-table">
-                    <thead><tr><th>Producto</th><th>Lote</th><th>Cantidad</th><th>Unidad</th><th>P. Unitario</th><th>Subtotal</th></tr></thead>
-                    <tbody>
-                      {detailLines.map(line => (
-                        <tr key={String(line.id_detalle_venta)}>
-                          <td>{String(line.id_producto)}</td>
-                          <td>{String(line.id_lote)}</td>
-                          <td>{Number(line.cantidad)}</td>
-                          <td>{String(line.unidad_medida)}</td>
-                          <td>{line.precio_unitario != null ? cop(Number(line.precio_unitario)) : '—'}</td>
-                          <td>{(line.cantidad != null && line.precio_unitario != null) ? cop(Number(line.cantidad) * Number(line.precio_unitario)) : '—'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : <p className="muted">No hay líneas registradas.</p>}
-
-              <h3 style={{ margin: '0 0 10px', fontSize: 14, fontWeight: 700 }}>Pagos</h3>
-              {detailPagos.length > 0 ? (
-                <div className="card table-scroll">
-                  <table className="data-table">
-                    <thead><tr><th>Método</th><th>Monto recibido</th><th>Referencia</th></tr></thead>
-                    <tbody>
-                      {detailPagos.map(p => (
-                        <tr key={String(p.id_pago_venta)}>
-                          <td>{String(p.metodo_pago)}</td>
-                          <td>{p.monto_recibido != null ? cop(Number(p.monto_recibido)) : '—'}</td>
-                          <td>{String(p.referencia ?? '—')}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : <p className="muted">No hay pagos registrados.</p>}
+              <div className="modal-actions">
+                {canView && <button className="btn-secondary" onClick={() => window.print()}>Imprimir comprobante</button>}
+                <button className="btn-primary" onClick={() => { setDetailRow(null); setPrintAfterDetail(false) }}>Cerrar</button>
+              </div>
             </>
           )}
         </Modal>

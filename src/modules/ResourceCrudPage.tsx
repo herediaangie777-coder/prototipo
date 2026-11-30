@@ -731,7 +731,7 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
                             {canView && <ViewBtn onClick={() => openDetail(row)} />}
                             {canUpdate && productionStatus === 'En proceso' && <EditBtn onClick={() => openEdit(row)} />}
                             {canFreeze && productionStatus === 'En proceso' && (
-                              <button type="button" className="action-freeze semantic-action" title="Congelar producción" aria-label="Congelar producción" onClick={() => openProductionFreeze(row)}>
+                              <button type="button" className="action-freeze semantic-action" title="Finalizar y registrar congelado" aria-label="Finalizar y registrar congelado" onClick={() => openProductionFreeze(row)}>
                                 <Ic d={P.package} size={16} />
                               </button>
                             )}

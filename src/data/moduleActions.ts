@@ -11,7 +11,7 @@ export const moduleActions = {
   Compras: ['Consultar', 'Filtrar', 'Registrar', 'Ver detalle', 'Editar', 'Anular', 'Eliminar', 'Asociar lote'],
   'Producción': ['Consultar', 'Filtrar', 'Registrar', 'Ver detalle', 'Editar', 'Congelar', 'Anular'],
   Clientes: ['Consultar', 'Filtrar', 'Registrar', 'Ver detalle', 'Editar', 'Cambiar estado', 'Eliminar'],
-  Ventas: ['Consultar', 'Filtrar', 'Registrar', 'Ver detalle', 'Anular', 'Exportar'],
+  Ventas: ['Consultar', 'Filtrar', 'Registrar', 'Ver detalle', 'Editar', 'Anular', 'Exportar'],
 } as const
 
 export type ModuleName = keyof typeof moduleActions

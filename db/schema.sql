@@ -424,7 +424,7 @@ FROM (VALUES
   ('Clientes',         'Consultar'), ('Clientes',         'Filtrar'), ('Clientes',         'Registrar'),
   ('Clientes',         'Ver detalle'), ('Clientes',       'Editar'), ('Clientes',          'Cambiar estado'), ('Clientes', 'Eliminar'),
   ('Ventas',           'Consultar'), ('Ventas',           'Filtrar'), ('Ventas',           'Registrar'),
-  ('Ventas',           'Ver detalle'), ('Ventas',         'Anular'), ('Ventas',            'Exportar')
+  ('Ventas',           'Ver detalle'), ('Ventas',         'Editar'), ('Ventas', 'Anular'), ('Ventas', 'Exportar')
 ) AS x(modulo, accion)
 JOIN public.permisos    p ON p.nombre_permiso    = x.modulo
 JOIN public.privilegios v ON v.nombre_privilegio = x.accion;
@@ -441,6 +441,7 @@ SELECT r.id_rol, p.id_permiso, v.id_privilegio
 FROM (VALUES
   ('Vendedor', 'Ventas',      'Consultar'), ('Vendedor', 'Ventas',      'Filtrar'),
   ('Vendedor', 'Ventas',      'Registrar'), ('Vendedor', 'Ventas',      'Ver detalle'),
+  ('Vendedor', 'Ventas',      'Editar'),
   ('Vendedor', 'Ventas',      'Exportar'),
   ('Vendedor', 'Clientes',    'Consultar'), ('Vendedor', 'Clientes',    'Filtrar'),
   ('Vendedor', 'Clientes',    'Registrar'), ('Vendedor', 'Clientes',    'Ver detalle'),

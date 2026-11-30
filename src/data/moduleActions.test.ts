@@ -42,8 +42,19 @@ describe('role privilege definitions', () => {
     expect(hasPermission(seed, 3, 'Producción', 'Editar')).toBe(true)
     expect(hasPermission(seed, 3, 'Producción', 'Congelar')).toBe(true)
     expect(hasPermission(seed, 3, 'Producción', 'Anular')).toBe(true)
+    expect(canModuleAction(seed, 3, 'Producción', 'Editar')).toBe(true)
+    expect(canModuleAction(seed, 3, 'Producción', 'Congelar')).toBe(true)
+    expect(canModuleAction(seed, 3, 'Producción', 'Anular')).toBe(true)
     expect(seed.privilegios.find(privilege => privilege.nombre_privilegio === 'Anular')?.id_privilegio)
       .not.toBe(seed.privilegios.find(privilege => privilege.nombre_privilegio === 'Eliminar')?.id_privilegio)
+  })
+
+  it('allows the seeded salesperson to edit active sales', () => {
+    const seed = createDemoSeed()
+
+    expect(moduleActions.Ventas).toContain('Editar')
+    expect(hasPermission(seed, 2, 'Ventas', 'Editar')).toBe(true)
+    expect(canModuleAction(seed, 2, 'Ventas', 'Editar')).toBe(true)
   })
 
   it('adds Consultar when enabling an operational privilege', () => {

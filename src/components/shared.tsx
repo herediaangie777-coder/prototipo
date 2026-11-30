@@ -22,6 +22,7 @@ export const P = {
   check:      'M20 6L9 17l-5-5',
   alert:      'M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0zM12 9v4M12 17h.01',
   download:   'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3',
+  printer:    'M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z',
   filter:     'M22 3H2l8 9.46V19l4 2v-8.54L22 3z',
   trash:      'M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m5 0V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2',
   // Clipboard/list icon for history (distinct document shape)
@@ -131,6 +132,14 @@ export function ViewBtn({ onClick, title = 'Ver detalle' }: { onClick: () => voi
   return (
     <button type="button" className="semantic-action" title={title} aria-label={title} onClick={onClick} style={iconBtnStyle('var(--action-view)')}>
       <Ic d={P.eye} size={15} />
+    </button>
+  )
+}
+
+export function PrintBtn({ onClick, title = 'Imprimir comprobante' }: { onClick: () => void; title?: string }) {
+  return (
+    <button type="button" className="semantic-action" title={title} aria-label={title} onClick={onClick} style={iconBtnStyle('var(--action-view)')}>
+      <Ic d={P.printer} size={16} />
     </button>
   )
 }

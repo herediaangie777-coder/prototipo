@@ -168,6 +168,7 @@ describe('resource configs', () => {
   it('normalizes production status variants used by the API', () => {
     expect(normalizeProductionStatus('En proceso')).toBe('En proceso')
     expect(normalizeProductionStatus(' en_proceso ')).toBe('En proceso')
+    expect(normalizeProductionStatus(' EN-PROCESO ')).toBe('En proceso')
     expect(normalizeProductionStatus('FINALIZADA')).toBe('Finalizada')
     expect(normalizeProductionStatus('anulada')).toBe('Anulada')
     expect(normalizeProductionStatus('desconocido')).toBeNull()

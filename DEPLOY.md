@@ -21,6 +21,7 @@
    ```bash
    psql "$DATABASE_URL" -f db/migrations/2026_11_30_production_actions_and_filter_index.sql
    psql "$DATABASE_URL" -f db/migrations/2026_11_30_remove_purchase_export_permission.sql
+   psql "$DATABASE_URL" -f db/migrations/2026_11_30_sales_edit_permission.sql
    ```
 
 ## 2. API (Render Web Service)
