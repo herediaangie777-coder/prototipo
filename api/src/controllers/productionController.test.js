@@ -339,6 +339,9 @@ describe('productionController', () => {
       expect.stringContaining('SET merma = $1'),
       [1, '11']
     )
+    const finalizedOrderUpdate = client.query.mock.calls.find(([sql]) => sql.includes('UPDATE public.produccion'))
+    expect(finalizedOrderUpdate[0]).toContain("estado = 'Finalizada'")
+    expect(finalizedOrderUpdate[0]).toContain('fecha_finalizacion = LOCALTIMESTAMP')
     expect(client.query).toHaveBeenCalledWith('COMMIT')
     expect(response.status).toHaveBeenCalledWith(200)
   })

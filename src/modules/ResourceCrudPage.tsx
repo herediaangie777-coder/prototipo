@@ -636,11 +636,11 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
       const activeLocations = locations
         .filter(location => Boolean(location.estado))
         .map(location => ({ value: location.id_ubicacion as number, label: String(location.nombre_ubicacion) }))
-      if (!activeLocations.length) throw new Error('No hay ubicaciones activas disponibles para el lote congelado.')
+      if (!activeLocations.length) throw new Error('No hay ubicaciones activas disponibles para finalizar la orden.')
       setFreezeLocations(activeLocations)
     } catch (err) {
       setProductionFreeze(null)
-      toast('error', 'No se pudo iniciar el congelado', err instanceof Error ? err.message : 'Error')
+      toast('error', 'No se pudo iniciar la finalización', err instanceof Error ? err.message : 'Error')
     } finally {
       setFreezeLocationsLoading(false)
     }
@@ -670,13 +670,13 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
         id_ubicacion: Number(freezeValues.id_ubicacion),
         fecha_vencimiento: freezeValues.fecha_vencimiento,
       })
-      toast('success', 'Producción congelada', 'Se registró el lote de salida y su disponibilidad.')
+      toast('success', 'Orden finalizada', 'Se calculó la merma real y se registró el lote congelado.')
       setProductionFreeze(null)
       await loadData()
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Error'
       setProductionActionError(message)
-      toast('error', 'No se pudo congelar la producción', message)
+      toast('error', 'No se pudo finalizar la orden', message)
     } finally {
       setProductionActionLoading(false)
     }
@@ -817,8 +817,16 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
                             {canView && <ViewBtn onClick={() => openDetail(row)} />}
                             {canUpdate && productionStatus === 'En proceso' && <EditBtn onClick={() => openEdit(row)} />}
                             {canFreeze && productionStatus === 'En proceso' && (
-                              <button type="button" className="action-freeze semantic-action" title="Finalizar y registrar congelado" aria-label="Finalizar y registrar congelado" onClick={() => openProductionFreeze(row)}>
-                                <Ic d={P.package} size={16} />
+                              <button
+                                type="button"
+                                className="action-finish semantic-action"
+                                title="Finalizar orden"
+                                aria-label="Finalizar orden"
+                                style={{ width: 'auto', flex: '0 0 auto', gap: 5, padding: '0 9px' }}
+                                onClick={() => openProductionFreeze(row)}
+                              >
+                                <Ic d={P.check} size={16} />
+                                <span>Finalizar</span>
                               </button>
                             )}
                             {canAnular && productionStatus === 'En proceso' && (
@@ -1135,12 +1143,12 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
         )}
       </Modal>
 
-      <Modal open={!!productionFreeze} title="Registrar congelado y lote de salida" onClose={() => setProductionFreeze(null)} narrow>
+      <Modal open={!!productionFreeze} title="Finalizar orden de producción" onClose={() => setProductionFreeze(null)} narrow>
         {productionFreeze && (
           <>
             <p className="muted">
               Aproximado previo: {Number(productionFreeze.cantidad_estimada_congelada ?? 0).toLocaleString('es-CO')} bolsas.
-              Ingrese las unidades reales obtenidas.
+              Ingrese las bolsas reales obtenidas. La merma real se calculará al finalizar.
             </p>
             <Field label="Bolsas obtenidas">
               <input
@@ -1185,7 +1193,7 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
             <div className="modal-actions">
               <button className="btn-secondary" disabled={productionActionLoading} onClick={() => setProductionFreeze(null)}>Cancelar</button>
               <button className="btn-primary" disabled={productionActionLoading || freezeLocationsLoading} onClick={finishProduction}>
-                {productionActionLoading ? 'Guardando…' : 'Registrar congelado'}
+                {productionActionLoading ? 'Finalizando…' : 'Finalizar orden'}
               </button>
             </div>
           </>

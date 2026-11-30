@@ -392,7 +392,7 @@ export async function freezeProduction(request, response, next) {
     const order = orderResult.rows[0]
     if (order.estado !== 'En proceso') {
       await rollback(client)
-      return badRequest(response, 'Solo se pueden congelar órdenes que estén en proceso.')
+      return badRequest(response, 'Solo se pueden finalizar órdenes que estén en proceso.')
     }
 
     const outputMilliKg = Number(unidades_obtenidas) * Math.round(Number(order.peso_unidad_kg) * 1000)
