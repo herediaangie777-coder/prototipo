@@ -16,7 +16,7 @@ SELECT r.id_rol, p.id_permiso, v.id_privilegio
 FROM public.roles r
 JOIN public.permisos p ON p.nombre_permiso = 'Producción'
 JOIN public.privilegios v ON v.nombre_privilegio = 'Congelar'
-WHERE r.nombre_rol IN ('Super Administrador', 'Operario')
+WHERE r.nombre_rol IN ('Administrador', 'Super Administrador', 'Operario')
 ON CONFLICT (id_rol, id_permiso, id_privilegio) DO NOTHING;
 
 COMMIT;

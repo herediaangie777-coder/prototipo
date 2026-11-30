@@ -26,6 +26,16 @@ type AuthContextValue = AuthState & {
   hasModuleAccess: (modulo: string) => boolean
 }
 
+export function hasAdministrativeProductionFinishAccess(
+  role: string | null,
+  module: string,
+  privilege: string,
+): boolean {
+  if (module !== 'Producción' || privilege !== 'Congelar') return false
+  const normalizedRole = (role ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
+  return normalizedRole === 'administrador' || normalizedRole === 'super administrador'
+}
+
 const AuthContext = createContext<AuthContextValue | null>(null)
 
 const STORAGE_KEYS = {
@@ -150,6 +160,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const hasPermission = (modulo: string, privilegio: string) => {
     if (!state.isAuthenticated) return false
+    if (hasAdministrativeProductionFinishAccess(state.rol, modulo, privilegio)) return true
     return state.permisos.some(p => p.modulo === modulo && p.privilegio === privilegio)
   }
 
