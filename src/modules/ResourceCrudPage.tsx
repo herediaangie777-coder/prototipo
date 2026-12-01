@@ -29,6 +29,7 @@ import {
   validateProductionSourceLot,
 } from '@/data/production'
 import { ProductImage, safeImageUrl } from '@/components/ProductImage'
+import { getProductImage } from '@/data/productImages'
 import type { ResourceConfig, SubResourceConfig, ColumnConfig, FieldConfig, DetailFieldConfig, Row } from '@/modules/resources'
 import { CLIENTE_GENERAL_DOC, normalizeProductionStatus } from '@/modules/resources'
 
@@ -50,7 +51,11 @@ export function resolveFk(value: unknown, fkField: string | undefined, fkOptions
 
 function formatValue(value: unknown, column: ColumnConfig, row: Row, fkOptions: FkOptionsMap): React.ReactNode {
   if (column.type === 'image') {
-    return <ProductImage src={value} alt={String(row.presentacion ?? row.nombre_producto ?? 'Producto')} className="product-image--thumbnail" />
+    return <ProductImage
+      src={getProductImage(row, resolveFk(row.id_categoria, 'id_categoria', fkOptions))}
+      alt={String(row.presentacion ?? row.nombre_producto ?? 'Producto')}
+      className="product-image--thumbnail"
+    />
   }
   if (value === null || value === undefined || value === '') return '—'
 
@@ -83,6 +88,13 @@ function formatValue(value: unknown, column: ColumnConfig, row: Row, fkOptions: 
 }
 
 function formatDetailValue(value: unknown, field: DetailFieldConfig, row: Row, fkOptions: FkOptionsMap): React.ReactNode {
+  if (field.type === 'image') {
+    return <ProductImage
+      src={getProductImage(row, resolveFk(row.id_categoria, 'id_categoria', fkOptions))}
+      alt={String(row.presentacion ?? row.nombre_producto ?? 'Producto')}
+      className="product-image--preview"
+    />
+  }
   if (value === null || value === undefined || value === '') return '—'
 
   const fkLabel = resolveFk(value, field.fkField, fkOptions)
@@ -955,8 +967,15 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
                       setErrors(prev => ({ ...prev, [field.key]: '' }))
                     }}
                   />
-                  {field.type === 'url' && safeImageUrl(values[field.key]) && (
-                    <ProductImage src={values[field.key]} alt={String(values.presentacion ?? 'Vista previa del producto')} className="product-image--preview" />
+                  {field.type === 'url' && config.endpoint === 'productos' && getProductImage(values, resolveFk(values.id_categoria, 'id_categoria', fkOptions)) && (
+                    <ProductImage
+                      src={getProductImage(values, resolveFk(values.id_categoria, 'id_categoria', fkOptions))}
+                      alt={String(values.presentacion ?? 'Vista previa del producto')}
+                      className="product-image--preview"
+                    />
+                  )}
+                  {field.type === 'url' && config.endpoint !== 'productos' && safeImageUrl(values[field.key]) && (
+                    <ProductImage src={values[field.key]} alt="Vista previa" className="product-image--preview" />
                   )}
                   {errors[field.key] && <small className="field-error">{errors[field.key]}</small>}
                 </>

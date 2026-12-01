@@ -60,7 +60,7 @@ export interface ColumnConfig {
 export interface DetailFieldConfig {
   key: string
   label: string
-  type?: 'text' | 'number' | 'currency' | 'date' | 'datetime' | 'boolean'
+  type?: 'text' | 'number' | 'currency' | 'date' | 'datetime' | 'boolean' | 'image'
   formatter?: (value: unknown, row: Row) => ReactNode
   fkField?: string
 }
@@ -251,6 +251,7 @@ export const productoResource: ResourceConfig = {
     { key: 'estado', label: 'Estado', type: 'switch', defaultValue: true },
   ],
   detailFields: [
+    { key: 'imagen_url', label: 'Imagen', type: 'image' },
     { key: 'id_categoria', label: 'Categoría', fkField: 'id_categoria' },
     { key: 'tipo_producto', label: 'Tipo' },
     { key: 'presentacion', label: 'Presentación' },

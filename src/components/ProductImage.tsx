@@ -1,14 +1,7 @@
 import { useEffect, useState } from 'react'
+import { safeProductImageSource } from '@/data/productImages'
 
-export function safeImageUrl(value: unknown): string | null {
-  if (typeof value !== 'string' || value.trim() === '') return null
-  try {
-    const url = new URL(value.trim())
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.toString() : null
-  } catch {
-    return null
-  }
-}
+export { safeImageUrl } from '@/data/productImages'
 
 interface ProductImageProps {
   src: unknown
@@ -17,7 +10,7 @@ interface ProductImageProps {
 }
 
 export function ProductImage({ src, alt, className = '' }: ProductImageProps) {
-  const imageUrl = safeImageUrl(src)
+  const imageUrl = safeProductImageSource(src)
   const [failed, setFailed] = useState(false)
 
   useEffect(() => setFailed(false), [imageUrl])

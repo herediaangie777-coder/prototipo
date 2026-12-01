@@ -6,11 +6,13 @@ import { useAuth } from '@/data/services/authContext'
 import type { Row } from '@/modules/resources'
 import { formatDate, productoNombre } from '@/data/format'
 import { ProductImage } from '@/components/ProductImage'
+import { getProductImage } from '@/data/productImages'
 import { buildSaleReceiptHtml } from './saleReceipt'
 
 interface OrderItem {
   id_producto: number
   producto_nombre: string
+  image_src: string | null
   cantidad: number
   unidad_medida: string
   precio_unitario: number
@@ -228,6 +230,9 @@ export function VentasPage() {
           producto_nombre: product
             ? productoNombre(product, categorias)
             : `Producto ${String(line.id_producto)}`,
+          image_src: product
+            ? getProductImage(product, categorias.find(category => Number(category.id_categoria) === Number(product.id_categoria)))
+            : null,
           cantidad: quantity,
           unidad_medida: String(line.unidad_medida),
           precio_unitario: unitPrice,
@@ -322,6 +327,7 @@ export function VentasPage() {
     const unit = String(p.unidad_medida) || 'kg'
     setOrderItems(prev => [...prev, {
       id_producto: Number(p.id_producto), producto_nombre: productoNombre(p, categorias),
+      image_src: getProductImage(p, categorias.find(category => Number(category.id_categoria) === Number(p.id_categoria))),
       cantidad: cant, unidad_medida: unit, precio_unitario: precio,
       subtotal: cant * precio,
     }])
@@ -448,7 +454,7 @@ export function VentasPage() {
                         <div className="actions">
                           {canView && <ViewBtn onClick={() => openDetail(v)} />}
                           {canView && <PrintBtn onClick={() => printSale(v)} />}
-                          {canUpdate && Boolean(v.estado) && <EditBtn onClick={() => openEditSale(v)} />}
+                          {canUpdate && Boolean(v.estado) && <EditBtn title="Editar venta" onClick={() => openEditSale(v)} />}
                           {canAnular && Boolean(v.estado) && (
                             <TrashBtn title="Anular venta" onClick={() => { setAnularRow(v); setMotivo('') }} />
                           )}
@@ -492,10 +498,22 @@ export function VentasPage() {
                 ) : detailLines.length > 0 ? (
                   <div className="card table-scroll" style={{ marginBottom: 16 }}>
                     <table className="data-table">
-                      <thead><tr><th>Producto</th><th>Lote</th><th>Cantidad</th><th>Unidad</th><th>P. Unitario</th><th>Subtotal</th></tr></thead>
+                      <thead><tr><th>Imagen</th><th>Producto</th><th>Lote</th><th>Cantidad</th><th>Unidad</th><th>P. Unitario</th><th>Subtotal</th></tr></thead>
                       <tbody>
                         {detailLines.map(line => (
                           <tr key={String(line.id_detalle_venta)}>
+                            <td>
+                              {(() => {
+                                const product = productos.find(item => Number(item.id_producto) === Number(line.id_producto))
+                                return product
+                                  ? <ProductImage
+                                      src={getProductImage(product, categorias.find(category => Number(category.id_categoria) === Number(product.id_categoria)))}
+                                      alt={String(product.presentacion ?? 'Producto')}
+                                      className="product-image--thumbnail"
+                                    />
+                                  : '—'
+                              })()}
+                            </td>
                             <td>{productoNombre(
                               productos.find(product => Number(product.id_producto) === Number(line.id_producto)) ?? { id_producto: line.id_producto },
                               categorias,
@@ -615,7 +633,11 @@ export function VentasPage() {
                     <div key={String(p.id_producto)} className="pos-card"
                       style={{ border: selectedProducto?.id_producto === p.id_producto ? '2px solid var(--primary)' : undefined, background: selectedProducto?.id_producto === p.id_producto ? 'var(--primary-light)' : undefined }}
                       onClick={() => { setSelectedProducto(p); setCantidad('') }}>
-                      <ProductImage src={p.imagen_url} alt={String(p.presentacion ?? 'Producto')} className="product-image--card" />
+                      <ProductImage
+                        src={getProductImage(p, categorias.find(category => Number(category.id_categoria) === Number(p.id_categoria)))}
+                        alt={String(p.presentacion ?? 'Producto')}
+                        className="product-image--card"
+                      />
                       <strong>{productoNombre(p, categorias)}</strong>
                       <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>{cop(getPrice(p, tipoVenta))} / {String(p.unidad_medida)}</div>
                       <div style={{ fontSize: 11, color: 'var(--text-light)', marginTop: 2 }}>Stock: {Number(p.stock_vendible) || 0} {String(p.unidad_medida)}</div>
@@ -678,7 +700,10 @@ export function VentasPage() {
                 {orderItems.map((item, i) => (
                   <div key={i} style={{ padding: '8px 10px', border: '1px solid var(--border-soft)', borderRadius: 8, background: 'var(--surface-subtle)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 4 }}>
-                      <strong style={{ fontSize: 12 }}>{item.producto_nombre}</strong>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <ProductImage src={item.image_src} alt={item.producto_nombre} className="product-image--thumbnail" />
+                        <strong style={{ fontSize: 12 }}>{item.producto_nombre}</strong>
+                      </div>
                       <button style={{ background: 'none', border: 'none', color: 'var(--action-trash)', cursor: 'pointer', padding: 2 }} onClick={() => removeFromOrder(i)}>
                         <Ic d={P.trash} size={12} />
                       </button>
