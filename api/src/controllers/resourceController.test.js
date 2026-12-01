@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import bcrypt from 'bcryptjs'
 
 const { pool } = vi.hoisted(() => ({ pool: { query: vi.fn() } }))
 
@@ -14,9 +15,88 @@ function createResponse() {
   return response
 }
 
-describe('user password writes', () => {
+describe('resource controller', () => {
   beforeEach(() => {
     pool.query.mockReset()
+  })
+
+  describe('customer password writes', () => {
+    beforeEach(() => {
+      pool.query.mockReset()
+    })
+
+    it('hashes an optional customer password before creating the customer', async () => {
+      pool.query.mockResolvedValue({ rowCount: 1, rows: [{ numero_documento: '1012345678' }] })
+      const response = createResponse()
+
+      await createResource({
+        params: { resource: 'clientes' },
+        body: {
+          tipo_documento: 'CC',
+          numero_documento: '1012345678',
+          nombre_cliente: 'Cliente de prueba',
+          contrasenia: 'Cliente123',
+        },
+      }, response, vi.fn())
+
+      const [sql, values] = pool.query.mock.calls[0]
+      const passwordHash = values[3]
+      expect(sql).toContain('INSERT INTO public.clientes')
+      expect(sql).toContain('contrasenia')
+      expect(passwordHash).not.toBe('Cliente123')
+      expect(await bcrypt.compare('Cliente123', passwordHash)).toBe(true)
+      expect(response.status).toHaveBeenCalledWith(201)
+    })
+
+    it('omits a blank customer password during updates so the existing hash is preserved', async () => {
+      pool.query.mockResolvedValue({ rowCount: 1, rows: [{ numero_documento: '1012345678' }] })
+      const response = createResponse()
+
+      await updateResource({
+        params: { resource: 'clientes', id: '1012345678' },
+        body: { nombre_cliente: 'Nombre actualizado', contrasenia: '' },
+      }, response, vi.fn())
+
+      const [sql, values] = pool.query.mock.calls[0]
+      expect(sql).toContain('UPDATE public.clientes SET nombre_cliente = $1')
+      expect(sql).not.toContain('contrasenia')
+      expect(values).toEqual(['Nombre actualizado', '1012345678'])
+      expect(response.status).toHaveBeenCalledWith(200)
+    })
+
+    it('hashes a new customer password when one is provided during an update', async () => {
+      pool.query.mockResolvedValue({ rowCount: 1, rows: [{ numero_documento: '1012345678' }] })
+      const response = createResponse()
+
+      await updateResource({
+        params: { resource: 'clientes', id: '1012345678' },
+        body: { contrasenia: 'Updated123' },
+      }, response, vi.fn())
+
+      const [sql, values] = pool.query.mock.calls[0]
+      expect(sql).toContain('contrasenia = $1')
+      expect(values[0]).not.toBe('Updated123')
+      expect(await bcrypt.compare('Updated123', values[0])).toBe(true)
+      expect(response.status).toHaveBeenCalledWith(200)
+    })
+
+    it('keeps customer passwords optional on create', async () => {
+      pool.query.mockResolvedValue({ rowCount: 1, rows: [{ numero_documento: '1012345678' }] })
+      const response = createResponse()
+
+      await createResource({
+        params: { resource: 'clientes' },
+        body: {
+          tipo_documento: 'CC',
+          numero_documento: '1012345678',
+          nombre_cliente: 'Cliente sin acceso',
+          contrasenia: '',
+        },
+      }, response, vi.fn())
+
+      expect(pool.query.mock.calls[0][1]).toContain(null)
+      expect(response.status).toHaveBeenCalledWith(201)
+    })
   })
 
   describe('resource reads for lots and production', () => {

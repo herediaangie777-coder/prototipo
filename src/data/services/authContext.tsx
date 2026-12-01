@@ -32,7 +32,9 @@ export function hasAdministrativeActionAccess(
   privilege: string,
 ): boolean {
   const normalizedRole = (role ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
+  const isSuperAdministrator = normalizedRole === 'super administrador'
   const isAdministrator = normalizedRole === 'administrador' || normalizedRole === 'super administrador'
+  if (isSuperAdministrator && (privilege === 'Editar' || privilege === 'Actualizar')) return true
   return isAdministrator && (
     (module === 'Producción' && privilege === 'Congelar')
     || (module === 'Ventas' && privilege === 'Editar')

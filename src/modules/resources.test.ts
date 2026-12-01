@@ -109,6 +109,7 @@ describe('resource configs', () => {
     expect(catField?.fkEndpoint).toBe('categorias')
     expect(catField?.fkLabelKey).toBe('nombre_categoria')
     expect(catField?.fkValueKey).toBe('id_categoria')
+    expect(catField?.activeOnly).toBe(true)
   })
 
   it('producto accepts an optional image URL and renders an image column', () => {
@@ -130,17 +131,19 @@ describe('resource configs', () => {
 
   it('producto keeps Estado after the other form fields', () => {
     expect(productoResource.fields.at(-1)?.key).toBe('estado')
+    expect(productoResource.detailFields.at(-1)?.key).toBe('estado')
   })
 
   it('categoria list shows associated product count', () => {
     expect(categoriaResource.columns.map(column => column.key)).toContain('productos_count')
   })
 
-  it('cliente supports an optional create-only password', () => {
+  it('cliente supports an optional password on create and edit', () => {
     const passwordField = clienteResource.fields.find(field => field.key === 'contrasenia')
     expect(passwordField?.type).toBe('password')
     expect(passwordField?.required).not.toBe(true)
-    expect(passwordField?.hiddenOnEdit).toBe(true)
+    expect(passwordField?.hiddenOnEdit).not.toBe(true)
+    expect(passwordField?.maxLength).toBe(72)
   })
 
   it('proveedor has dependent departamento/municipio selects', () => {

@@ -16,19 +16,25 @@ describe('role privilege definitions', () => {
     expect(moduleActions.Compras).toEqual([
       'Consultar', 'Filtrar', 'Registrar', 'Ver detalle', 'Editar', 'Anular', 'Eliminar', 'Asociar lote',
     ])
+    expect(moduleActions.Compras).not.toContain('Exportar')
+    expect(seed.privilegios.find(privilege => privilege.nombre_privilegio === 'Anular')?.id_privilegio)
+      .not.toBe(seed.privilegios.find(privilege => privilege.nombre_privilegio === 'Eliminar')?.id_privilegio)
   })
 
-  it('keeps edit enabled for Super Administrador and excludes Finalizar', () => {
+  it('grants Super Administrador edit access for every module with an edit action', () => {
     const seed = createDemoSeed()
-    const rolesPermission = seed.permisos.find(permission => permission.nombre_permiso === 'Roles y permisos')
+    const superAdmin = seed.roles.find(role => role.nombre_rol === 'Super Administrador')
     const editPrivilege = seed.privilegios.find(privilege => privilege.nombre_privilegio === 'Editar')
-    const adminHasEdit = seed.roles_x_permisos.some(pair =>
-      pair.id_rol === 1
-      && pair.id_permiso === rolesPermission?.id_permiso
-      && pair.id_privilegio === editPrivilege?.id_privilegio)
+    const editableModules = Object.entries(moduleActions)
+      .filter(([, actions]) => (actions as readonly string[]).includes('Editar'))
+      .map(([module]) => module)
 
-    expect(adminHasEdit).toBe(true)
-    expect(seed.roles_x_permisos.filter(pair => pair.id_rol === 1)).toHaveLength(seed.permisos_privilegios.length)
+    expect(superAdmin).toBeDefined()
+    for (const module of editableModules) {
+      expect(hasPermission(seed, superAdmin!.id_rol, module as keyof typeof moduleActions, 'Editar')).toBe(true)
+    }
+    expect(seed.roles_x_permisos.filter(pair => pair.id_rol === superAdmin?.id_rol))
+      .toHaveLength(seed.permisos_privilegios.length)
     expect(seed.privilegios.map(privilege => privilege.nombre_privilegio)).not.toContain('Finalizar')
     expect(moduleActions.Producción).not.toContain('Finalizar')
     expect(hasPermission(seed, 1, 'Producción', 'Finalizar')).toBe(false)

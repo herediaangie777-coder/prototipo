@@ -162,11 +162,19 @@ export function HistoryBtn({ onClick, title = 'Historial de compras' }: { onClic
   )
 }
 
-// Trash — red (anular/delete)
-export function TrashBtn({ onClick, title = 'Anular' }: { onClick: () => void; title?: string }) {
+// Trash — red (permanent removal)
+export function TrashBtn({ onClick, title = 'Eliminar' }: { onClick: () => void; title?: string }) {
   return (
     <button type="button" className="semantic-action" title={title} aria-label={title} onClick={onClick} style={iconBtnStyle('var(--action-trash)')}>
       <Ic d={P.trash} size={15} />
+    </button>
+  )
+}
+
+export function CancelBtn({ onClick, title = 'Anular' }: { onClick: () => void; title?: string }) {
+  return (
+    <button type="button" className="semantic-action" title={title} aria-label={title} onClick={onClick} style={iconBtnStyle('var(--action-trash)')}>
+      <Ic d={P.ban} size={15} />
     </button>
   )
 }

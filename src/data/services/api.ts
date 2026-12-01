@@ -212,6 +212,14 @@ export const api = {
       return result
     }),
 
+  cancelPurchase: (id: number) =>
+    request<{ data: { compra: { id_compra: number; estado: boolean }; lotes_anulados: number } }>(`/compras/${id}/anular`, {
+      method: 'POST',
+    }).then(({ data }) => {
+      clearApiCache()
+      return data
+    }),
+
   getVStockProducto: <T = Record<string, unknown>>(params?: Record<string, string>) => {
     const entries = Object.entries(params ?? {}).sort(([a], [b]) => a.localeCompare(b))
     const query = entries.length ? '?' + new URLSearchParams(entries).toString() : ''

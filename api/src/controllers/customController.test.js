@@ -20,7 +20,7 @@ function createResponse() {
 }
 
 describe('login password compatibility', () => {
-  function prepareLogin(storedPassword) {
+  function prepareLogin(storedPassword, permissions = []) {
     pool.query
       .mockReset()
       .mockResolvedValueOnce({
@@ -38,7 +38,7 @@ describe('login password compatibility', () => {
           rol_estado: true,
         }],
       })
-      .mockResolvedValueOnce({ rowCount: 0, rows: [] })
+      .mockResolvedValueOnce({ rowCount: permissions.length, rows: permissions })
   }
 
   async function attemptLogin(password, storedPassword) {
@@ -59,6 +59,24 @@ describe('login password compatibility', () => {
 
     expect(response.status).toHaveBeenCalledWith(200)
     expect(response.json.mock.calls[0][0].usuario).not.toHaveProperty('contrasenia')
+  })
+
+  it('loads all valid module privileges for Super Administrador even if role rows are incomplete', async () => {
+    const permissions = [
+      { modulo: 'Compras', privilegio: 'Editar' },
+      { modulo: 'Ventas', privilegio: 'Editar' },
+    ]
+    prepareLogin('test-password', permissions)
+    const response = createResponse()
+
+    await login(
+      { body: { correo: 'test@example.com', contrasenia: 'test-password' } },
+      response,
+      vi.fn()
+    )
+
+    expect(pool.query.mock.calls[1][0]).toContain('FROM public.permisos_privilegios pp')
+    expect(response.json.mock.calls[0][0].permisos).toEqual(permissions)
   })
 
   for (const prefix of ['$2a$', '$2b$', '$2y$']) {
@@ -133,10 +151,31 @@ describe('putRolePermisos', () => {
 })
 
 describe('getProductLots', () => {
-  it('returns product lots with their location in FEFO order', async () => {
+  it('returns product lots with purchase origin, availability, expiry, state, and location in FEFO order', async () => {
     const lots = [
-      { id_lote: 3, numero_lote: 'L-003', fecha_vencimiento: '2026-12-01', nombre_ubicacion: 'Módulo 315' },
-      { id_lote: 8, numero_lote: 'L-008', fecha_vencimiento: '2026-12-05', nombre_ubicacion: 'Módulo 366' },
+      {
+        id_lote: 3,
+        numero_lote: 'L-003',
+        id_compra: 10,
+        id_detalle_compra_origen: 30,
+        cantidad_disponible: '12.00',
+        fecha_compra_origen: '2026-11-20T10:00:00',
+        fecha_vencimiento: '2026-12-01',
+        estado_lote: 'Disponible',
+        nombre_ubicacion: 'Módulo 315',
+      },
+      {
+        id_lote: 8,
+        numero_lote: 'L-008',
+        id_produccion: 4,
+        id_lote_origen: 3,
+        numero_lote_origen: 'L-003',
+        id_compra: 10,
+        cantidad_disponible: '8.00',
+        fecha_vencimiento: '2026-12-05',
+        estado_lote: 'Disponible',
+        nombre_ubicacion: 'Módulo 366',
+      },
     ]
     pool.query
       .mockResolvedValueOnce({ rowCount: 1, rows: [{ id_producto: 2 }] })
@@ -146,6 +185,10 @@ describe('getProductLots', () => {
     await getProductLots({ params: { id: '2' } }, response, vi.fn())
 
     expect(pool.query.mock.calls[1][0]).toContain('COALESCE(dc.id_producto, dp.id_producto)')
+    expect(pool.query.mock.calls[1][0]).toContain('direct_purchase.fecha_compra')
+    expect(pool.query.mock.calls[1][0]).toContain('source_purchase.fecha_compra')
+    expect(pool.query.mock.calls[1][0]).toContain('lote_origen.numero_lote AS numero_lote_origen')
+    expect(pool.query.mock.calls[1][0]).toContain('END AS estado_lote')
     expect(pool.query.mock.calls[1][0]).toContain('ORDER BY l.fecha_vencimiento ASC, l.id_lote ASC')
     expect(response.status).toHaveBeenCalledWith(200)
     expect(response.json).toHaveBeenCalledWith({ data: lots })

@@ -16,6 +16,7 @@ import {
   updateProduction,
 } from '../controllers/productionController.js'
 import { cancelSale, createSale, updateSale } from '../controllers/salesController.js'
+import { cancelPurchase } from '../controllers/purchaseController.js'
 import { requireAuth } from '../middleware/authMiddleware.js'
 
 export const customRouter = Router()
@@ -32,6 +33,7 @@ customRouter.get('/productos/:id/lotes', getProductLots)
 customRouter.post('/ventas', createSale)
 customRouter.put('/ventas/:id', updateSale)
 customRouter.post('/ventas/:id/anular', cancelSale)
+customRouter.post('/compras/:id/anular', cancelPurchase)
 customRouter.post('/produccion', createProduction)
 customRouter.put('/produccion/:id', updateProduction)
 customRouter.delete('/produccion/:id', deleteProduction)

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { Ic, P, Field, Modal, ConfirmModal, Pagination, SearchBar, FilterPopover, EditBtn, TrashBtn, ViewBtn } from '@/components/shared'
+import { Ic, P, Field, Modal, ConfirmModal, Pagination, SearchBar, FilterPopover, CancelBtn, EditBtn, TrashBtn, ViewBtn } from '@/components/shared'
 import { useToast } from '@/components/toast'
 import { api, isApiMode } from '@/data/services/api'
 import { useAuth } from '@/data/services/authContext'
@@ -63,9 +63,11 @@ export function ComprasPage() {
   const [detailLotes, setDetailLotes] = useState<Record<number, Row[]>>({})
   const [detailLoading, setDetailLoading] = useState(false)
   const [confirmDel, setConfirmDel] = useState<Row | null>(null)
+  const [confirmCancel, setConfirmCancel] = useState<Row | null>(null)
 
   const canCreate = hasPermission('Compras', 'Registrar')
   const canUpdate = hasPermission('Compras', 'Editar')
+  const canCancel = hasPermission('Compras', 'Anular')
   const canDelete = hasPermission('Compras', 'Eliminar')
   const canView = hasPermission('Compras', 'Ver detalle')
   const canFilter = hasPermission('Compras', 'Filtrar')
@@ -266,6 +268,19 @@ export function ComprasPage() {
     setConfirmDel(null)
   }
 
+  const doCancel = async () => {
+    if (!confirmCancel) return
+    try {
+      await api.cancelPurchase(confirmCancel.id_compra as number)
+      toast('success', 'Compra anulada', 'La compra y sus lotes asociados fueron desactivados.')
+      await loadData()
+    } catch (err) {
+      toast('error', 'No se pudo anular la compra', err instanceof Error ? err.message : 'Error')
+    } finally {
+      setConfirmCancel(null)
+    }
+  }
+
   if (!hasModuleAccess('Compras')) return null
 
   const clearFilters = () => {
@@ -329,6 +344,7 @@ export function ComprasPage() {
                     <td><div className="actions">
                       {canView && <ViewBtn onClick={() => openDetail(c)} />}
                       {canUpdate && Boolean(c.estado) && <EditBtn onClick={() => openEdit(c)} />}
+                      {canCancel && Boolean(c.estado) && <CancelBtn title="Anular compra" onClick={() => setConfirmCancel(c)} />}
                       {canDelete && Boolean(c.estado) && <TrashBtn title="Eliminar compra" onClick={() => setConfirmDel(c)} />}
                     </div></td>
                   </tr>
@@ -511,6 +527,14 @@ export function ComprasPage() {
       </Modal>
 
       <ConfirmModal open={!!confirmDel} title="¿Eliminar compra?" message="Esta acción no se puede deshacer." actionLabel="Eliminar" onCancel={() => setConfirmDel(null)} onConfirm={doDelete} />
+      <ConfirmModal
+        open={!!confirmCancel}
+        title="¿Anular compra?"
+        message="La compra solo se puede anular si su inventario no tiene movimientos. Los lotes asociados se desactivarán y su stock quedará en cero."
+        actionLabel="Anular compra"
+        onCancel={() => setConfirmCancel(null)}
+        onConfirm={doCancel}
+      />
     </section>
   )
 }

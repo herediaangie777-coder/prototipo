@@ -1,5 +1,6 @@
 import { pool } from '../config/db.js'
 import { resources } from '../resources.js'
+import bcrypt from 'bcryptjs'
 
 function getResource(name) {
   return resources[name]
@@ -24,6 +25,38 @@ function validateUserPassword(resource, payload, isCreate) {
     return 'La contraseña no puede superar 20 caracteres.'
   }
   return null
+}
+
+function validateCustomerPassword(resource, payload, isCreate) {
+  if (resource.table !== 'clientes') return null
+  const index = payload.columns.indexOf('contrasenia')
+  if (index === -1) return null
+
+  const password = payload.values[index]
+  if (password === null || password === undefined || (typeof password === 'string' && password.trim() === '')) {
+    if (isCreate) {
+      payload.values[index] = null
+    } else {
+      payload.columns.splice(index, 1)
+      payload.values.splice(index, 1)
+    }
+    return null
+  }
+  if (typeof password !== 'string') return 'La contraseña debe ser texto.'
+  if (Array.from(password).length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+    return 'La contraseña debe tener al menos 8 caracteres e incluir letras y números.'
+  }
+  if (Buffer.byteLength(password, 'utf8') > 72) {
+    return 'La contraseña no puede superar 72 bytes.'
+  }
+  return null
+}
+
+async function hashCustomerPassword(resource, payload) {
+  if (resource.table !== 'clientes') return
+  const index = payload.columns.indexOf('contrasenia')
+  if (index === -1 || typeof payload.values[index] !== 'string') return
+  payload.values[index] = await bcrypt.hash(payload.values[index], 10)
 }
 
 function getPayload(resource, body, includeKey) {
@@ -141,9 +174,12 @@ export async function createResource(request, response, next) {
 
   const passwordError = validateUserPassword(resource, payload, true)
   if (passwordError) return response.status(400).json({ error: passwordError })
+  const customerPasswordError = validateCustomerPassword(resource, payload, true)
+  if (customerPasswordError) return response.status(400).json({ error: customerPasswordError })
 
   const placeholders = payload.columns.map((_, index) => `$${index + 1}`).join(', ')
   try {
+    await hashCustomerPassword(resource, payload)
     const result = await pool.query(
       `INSERT INTO public.${resource.table} (${payload.columns.join(', ')}) VALUES (${placeholders}) RETURNING ${resource.readColumns.join(', ')}`,
       payload.values
@@ -164,9 +200,13 @@ export async function updateResource(request, response, next) {
 
   const passwordError = validateUserPassword(resource, payload, false)
   if (passwordError) return response.status(400).json({ error: passwordError })
+  const customerPasswordError = validateCustomerPassword(resource, payload, false)
+  if (customerPasswordError) return response.status(400).json({ error: customerPasswordError })
+  if (payload.columns.length === 0) return response.status(400).json({ error: 'Debe enviar al menos un campo válido.' })
 
   const assignments = payload.columns.map((column, index) => `${column} = $${index + 1}`).join(', ')
   try {
+    await hashCustomerPassword(resource, payload)
     const result = await pool.query(
       `UPDATE public.${resource.table} SET ${assignments} WHERE ${resource.key} = $${payload.values.length + 1} RETURNING ${resource.readColumns.join(', ')}`,
       [...payload.values, request.params.id]

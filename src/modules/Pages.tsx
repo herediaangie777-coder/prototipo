@@ -4,7 +4,7 @@ import { Cell, CartesianGrid, Line, LineChart, Pie, PieChart, ResponsiveContaine
 import * as XLSX from 'xlsx'
 import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
-import { ConfirmModal, EditBtn, Field, FilterPopover, Ic, LoteBtn, Modal, P, Pagination, PermBtn, SearchBar, Toggle, TrashBtn, ViewBtn, fmt } from '../components/shared'
+import { CancelBtn, ConfirmModal, EditBtn, Field, FilterPopover, Ic, LoteBtn, Modal, P, Pagination, PermBtn, SearchBar, Toggle, ViewBtn, fmt } from '../components/shared'
 import { useToast } from '../components/toast'
 import { clientHistory, dashboardStats, expiringLots, freezeSuggestions, periodRows, productName, sellableStock, stockBajo, stockByLot, stockVendible, stockVencido } from '../data/selectors'
 import { canModuleAction, moduleActions } from '../data/moduleActions'
@@ -622,7 +622,7 @@ export function PurchasePage() {
   const canView = user?.id_rol === 1 || canModuleAction(state, user?.id_rol ?? -1, 'Compras', 'Ver detalle')
   const canCreate = user?.id_rol === 1 || canModuleAction(state, user?.id_rol ?? -1, 'Compras', 'Registrar')
   const canEdit = user?.id_rol === 1 || canModuleAction(state, user?.id_rol ?? -1, 'Compras', 'Editar')
-  const canDelete = user?.id_rol === 1 || canModuleAction(state, user?.id_rol ?? -1, 'Compras', 'Anular')
+  const canCancel = user?.id_rol === 1 || canModuleAction(state, user?.id_rol ?? -1, 'Compras', 'Anular')
   const canAssociateLot = user?.id_rol === 1 || canModuleAction(state, user?.id_rol ?? -1, 'Compras', 'Asociar lote')
   const [open, setOpen] = useState(false); const [query, setQuery] = useState(''); const [page, setPage] = useState(1); const [cancelId, setCancelId] = useState<number | null>(null)
   const [purchaseFilters, setPurchaseFilters] = useState({ supplier: '', status: '', from: '', to: '' })
@@ -836,7 +836,7 @@ export function PurchasePage() {
               {canView && <ViewBtn title="Ver detalle de compra" onClick={() => setDetailPurchaseId(row.id_compra)} />}
               {canEdit && row.estado && <EditBtn title="Editar compra" onClick={() => openEditPurchase(row.id_compra)} />}
               {canAssociateLot && hasMissingLot && row.estado && <LoteBtn title="Asociar lote" onClick={() => beginAssociateLot(row.id_compra)} />}
-              {canDelete && row.estado && <TrashBtn title="Anular compra" onClick={() => setCancelId(row.id_compra)} />}
+              {canCancel && row.estado && <CancelBtn title="Anular compra" onClick={() => setCancelId(row.id_compra)} />}
             </div></td>
           </tr>
         )
@@ -1130,7 +1130,7 @@ export function ProductionPage() {
           {canView && <ViewBtn onClick={() => setDetailId(row.id_produccion)} />}
           {canEdit && row.estado === 'En proceso' && <EditBtn title="Editar orden" onClick={() => beginEdit(row.id_produccion)} />}
           {canFinish && row.estado === 'En proceso' && <button type="button" className="action-finish" title="Finalizar orden" aria-label="Finalizar orden" onClick={() => beginFinish(row.id_produccion)}><Ic d={P.check} size={16} /></button>}
-          {canCancel && row.estado !== 'Anulada' && <TrashBtn title="Anular producción" onClick={() => setCancelId(row.id_produccion)} />}
+          {canCancel && row.estado !== 'Anulada' && <CancelBtn title="Anular producción" onClick={() => setCancelId(row.id_produccion)} />}
         </div></td>
       </tr>
     })}{!productionRows.length && <tr><td colSpan={10} className="table-empty">No se encontraron órdenes de producción que coincidan con la búsqueda.</td></tr>}</tbody></table></div><Pagination page={page} total={productionRows.length} onPageChange={setPage} />
@@ -1200,7 +1200,7 @@ export function SalePage() {
   const canFilter = user?.id_rol === 1 || canModuleAction(state, user?.id_rol ?? -1, 'Ventas', 'Filtrar')
   const canView = user?.id_rol === 1 || canModuleAction(state, user?.id_rol ?? -1, 'Ventas', 'Ver detalle')
   const canCreate = user?.id_rol === 1 || canModuleAction(state, user?.id_rol ?? -1, 'Ventas', 'Registrar')
-  const canDelete = user?.id_rol === 1 || canModuleAction(state, user?.id_rol ?? -1, 'Ventas', 'Anular')
+  const canCancel = user?.id_rol === 1 || canModuleAction(state, user?.id_rol ?? -1, 'Ventas', 'Anular')
   const canExport = user?.id_rol === 1 || canModuleAction(state, user?.id_rol ?? -1, 'Ventas', 'Exportar')
   const [tab, setTab] = useState<'pos' | 'history'>('pos')
   const [selectedType, setSelectedType] = useState<TipoProducto | ''>('')
@@ -1479,7 +1479,7 @@ export function SalePage() {
       {canExport && <div className="purchase-report-actions"><span>Exportar reporte de ventas</span><button className="btn-secondary widget-export-button" onClick={() => exportSales('excel')}>Excel</button><button className="btn-secondary widget-export-button" onClick={() => exportSales('pdf')}>PDF</button><small>{historyFilters.from || 'Todas'} – {historyFilters.to || 'las fechas'}</small></div>}
     </div><div className="card table-scroll"><table className="data-table"><thead><tr><th>Venta</th><th>Fecha</th><th>Cliente</th><th>Tipo</th><th>Descuento</th><th>IVA</th><th>Total</th><th>Pago</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>{filteredSales.slice((page - 1) * 10, page * 10).map(row => {
       const methods = state.pagos_venta.filter(payment => payment.id_venta === row.id_venta).map(payment => `${payment.metodo_pago}: ${fmt(payment.monto_recibido)}${payment.referencia ? ` · Ref. ${payment.referencia}` : ''}`).join(' · ')
-      return <tr key={row.id_venta}><td data-label="Venta">{formatId('V', row.id_venta)}</td><td data-label="Fecha">{row.fecha_venta.slice(0, 16).replace('T', ' ')}</td><td data-label="Cliente">{state.clientes.find(client => client.numero_documento === row.numero_documento)?.nombre_cliente}</td><td data-label="Tipo">{row.tipo_venta}</td><td data-label="Descuento">{fmt(row.descuento_total)}</td><td data-label="IVA">{fmt(row.iva)}</td><td data-label="Total">{fmt(row.total_pagar)}</td><td data-label="Pago">{methods}</td><td data-label="Estado"><span className={`badge ${row.estado ? 'badge-green' : 'badge-red'}`}>{row.estado ? 'Activa' : 'Anulada'}</span></td><td data-label="Acciones"><div className="actions">{canView && <ViewBtn title="Ver detalle y ticket" onClick={() => setSelectedSaleId(row.id_venta)} />}{canDelete && row.estado && <TrashBtn title="Anular venta" onClick={() => { setCancelReason(''); setCancelReasonError(''); setCancelId(row.id_venta) }} />}</div></td></tr>
+      return <tr key={row.id_venta}><td data-label="Venta">{formatId('V', row.id_venta)}</td><td data-label="Fecha">{row.fecha_venta.slice(0, 16).replace('T', ' ')}</td><td data-label="Cliente">{state.clientes.find(client => client.numero_documento === row.numero_documento)?.nombre_cliente}</td><td data-label="Tipo">{row.tipo_venta}</td><td data-label="Descuento">{fmt(row.descuento_total)}</td><td data-label="IVA">{fmt(row.iva)}</td><td data-label="Total">{fmt(row.total_pagar)}</td><td data-label="Pago">{methods}</td><td data-label="Estado"><span className={`badge ${row.estado ? 'badge-green' : 'badge-red'}`}>{row.estado ? 'Activa' : 'Anulada'}</span></td><td data-label="Acciones"><div className="actions">{canView && <ViewBtn title="Ver detalle y ticket" onClick={() => setSelectedSaleId(row.id_venta)} />}{canCancel && row.estado && <CancelBtn title="Anular venta" onClick={() => { setCancelReason(''); setCancelReasonError(''); setCancelId(row.id_venta) }} />}</div></td></tr>
     })}</tbody></table></div><Pagination page={page} total={filteredSales.length} onPageChange={setPage} /></>}
     <Modal open={selectedSale !== undefined} title={selectedSale ? `Detalle y ticket ${formatId('V', selectedSale.id_venta)}` : 'Detalle de venta'} onClose={() => setSelectedSaleId(null)} wide>
       {selectedSale && <><div className="ticket-print">
@@ -1501,7 +1501,7 @@ export function SalePage() {
       <p className="muted">Se devolverán las existencias a sus lotes de origen.</p>
       <Field label="Motivo de anulación"><textarea className={`input ${cancelReasonError ? 'input-error' : ''}`} maxLength={200} value={cancelReason} onChange={event => { setCancelReason(event.target.value); setCancelReasonError('') }} /></Field>
       {cancelReasonError && <small className="field-error">{cancelReasonError}</small>}
-      <div className="modal-actions"><button className="btn-secondary" onClick={() => setCancelId(null)}>Cancelar</button>{canDelete && <button className="btn-danger" onClick={saveCancellation}>Anular venta</button>}</div>
+      <div className="modal-actions"><button className="btn-secondary" onClick={() => setCancelId(null)}>Cancelar</button>{canCancel && <button className="btn-danger" onClick={saveCancellation}>Anular venta</button>}</div>
     </Modal>
   </section>
 }

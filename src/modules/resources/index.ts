@@ -43,6 +43,7 @@ export interface FieldConfig {
   uiOnly?: boolean
   dependsOn?: string
   filterKey?: string
+  activeOnly?: boolean
   sendNullIfEmpty?: boolean
   autocomplete?: string
   showWhen?: (values: Record<string, unknown>) => boolean
@@ -237,7 +238,7 @@ export const productoResource: ResourceConfig = {
     { key: 'estado', label: 'Estado', type: 'boolean' },
   ],
   fields: [
-    { key: 'id_categoria', label: 'Categoría', type: 'select', required: true, fkEndpoint: 'categorias', fkLabelKey: 'nombre_categoria', fkValueKey: 'id_categoria' },
+    { key: 'id_categoria', label: 'Categoría', type: 'select', required: true, fkEndpoint: 'categorias', fkLabelKey: 'nombre_categoria', fkValueKey: 'id_categoria', activeOnly: true },
     { key: 'imagen_url', label: 'Imagen del producto (URL)', type: 'url', maxLength: 2048, placeholder: 'https://ejemplo.com/fresa.jpg', sendNullIfEmpty: true },
     { key: 'tipo_producto', label: 'Tipo de producto', type: 'select', required: true, options: [{ value: 'Fresca', label: 'Fresca' }, { value: 'Congelada', label: 'Congelada' }] },
     { key: 'presentacion', label: 'Presentación / empaque', type: 'text', required: true, maxLength: 40, placeholder: 'Granel, Bandeja, Bolsa...' },
@@ -355,7 +356,7 @@ export const clienteResource: ResourceConfig = {
     { key: 'tipo_documento', label: 'Tipo de documento', type: 'select', required: true, options: [{ value: 'CC', label: 'CC' }, { value: 'CE', label: 'CE' }, { value: 'NIT', label: 'NIT' }, { value: 'PAS', label: 'PAS' }] },
     { key: 'numero_documento', label: 'Número de documento', type: 'text', required: true, maxLength: 15, autocomplete: 'off' },
     { key: 'nombre_cliente', label: 'Nombre / razón social', type: 'text', required: true, maxLength: 100, autocomplete: 'off' },
-    { key: 'contrasenia', label: 'Contraseña (opcional)', type: 'password', maxLength: 255, hiddenOnEdit: true, autocomplete: 'new-password' },
+    { key: 'contrasenia', label: 'Nueva contraseña (opcional)', type: 'password', maxLength: 72, autocomplete: 'new-password' },
     { key: 'telefono', label: 'Teléfono', type: 'text', maxLength: 15, autocomplete: 'off' },
     { key: 'correo', label: 'Correo', type: 'email', maxLength: 100, autocomplete: 'off' },
     { key: 'direccion', label: 'Dirección', type: 'text', maxLength: 120, autocomplete: 'off' },

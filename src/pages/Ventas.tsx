@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { Ic, P, Field, Modal, ConfirmModal, Pagination, SearchBar, ViewBtn, TrashBtn, FilterPopover, EditBtn, PrintBtn } from '@/components/shared'
+import { Ic, P, Field, Modal, ConfirmModal, Pagination, SearchBar, ViewBtn, CancelBtn, FilterPopover, EditBtn, PrintBtn } from '@/components/shared'
 import { useToast } from '@/components/toast'
 import { api, isApiMode } from '@/data/services/api'
 import { useAuth } from '@/data/services/authContext'
@@ -456,7 +456,7 @@ export function VentasPage() {
                           {canView && <PrintBtn onClick={() => printSale(v)} />}
                           {canUpdate && Boolean(v.estado) && <EditBtn title="Editar venta" onClick={() => openEditSale(v)} />}
                           {canAnular && Boolean(v.estado) && (
-                            <TrashBtn title="Anular venta" onClick={() => { setAnularRow(v); setMotivo('') }} />
+                            <CancelBtn title="Anular venta" onClick={() => { setAnularRow(v); setMotivo('') }} />
                           )}
                         </div>
                       </td>

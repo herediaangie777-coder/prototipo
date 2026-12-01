@@ -6,16 +6,24 @@ function recordNotFound(response) {
   response.status(404).json({ error: 'Registro no encontrado.' })
 }
 
+function isSuperAdministrator(role) {
+  return String(role ?? '').trim().toLowerCase().replace(/\s+/g, ' ') === 'super administrador'
+}
+
 export async function getRolePermisos(request, response, next) {
   const { id } = request.params
   try {
-    const roleResult = await pool.query('SELECT id_rol FROM public.roles WHERE id_rol = $1', [id])
+    const roleResult = await pool.query('SELECT id_rol, nombre_rol FROM public.roles WHERE id_rol = $1', [id])
     if (roleResult.rowCount === 0) return recordNotFound(response)
 
-    const result = await pool.query(
-      `SELECT id_permiso, id_privilegio FROM public.roles_x_permisos WHERE id_rol = $1 ORDER BY id_permiso, id_privilegio`,
-      [id]
-    )
+    const result = isSuperAdministrator(roleResult.rows[0].nombre_rol)
+      ? await pool.query(
+        'SELECT id_permiso, id_privilegio FROM public.permisos_privilegios ORDER BY id_permiso, id_privilegio'
+      )
+      : await pool.query(
+        'SELECT id_permiso, id_privilegio FROM public.roles_x_permisos WHERE id_rol = $1 ORDER BY id_permiso, id_privilegio',
+        [id]
+      )
     response.status(200).json({ data: result.rows })
   } catch (error) {
     next(error)
@@ -49,8 +57,7 @@ export async function putRolePermisos(request, response, next) {
       return recordNotFound(response)
     }
 
-    const isSuperAdmin = roleResult.rows[0].id_rol === 1
-      || roleResult.rows[0].nombre_rol === 'Super Administrador'
+    const isSuperAdmin = isSuperAdministrator(roleResult.rows[0].nombre_rol)
     const permissionsToSave = isSuperAdmin
       ? (await client.query(
         'SELECT id_permiso, id_privilegio FROM public.permisos_privilegios ORDER BY id_permiso, id_privilegio'
@@ -149,15 +156,23 @@ export async function login(request, response, next) {
       return response.status(401).json({ error: 'Credenciales de acceso inválidas. Por favor verifique e intente de nuevo.' })
     }
 
-    const permisosResult = await pool.query(
-      `SELECT p.nombre_permiso AS modulo, v.nombre_privilegio AS privilegio
-       FROM public.roles_x_permisos rxp
-       JOIN public.permisos p ON p.id_permiso = rxp.id_permiso
-       JOIN public.privilegios v ON v.id_privilegio = rxp.id_privilegio
-       WHERE rxp.id_rol = $1
-       ORDER BY p.nombre_permiso, v.nombre_privilegio`,
-      [user.id_rol]
-    )
+    const permisosResult = isSuperAdministrator(user.nombre_rol)
+      ? await pool.query(
+        `SELECT p.nombre_permiso AS modulo, v.nombre_privilegio AS privilegio
+         FROM public.permisos_privilegios pp
+         JOIN public.permisos p ON p.id_permiso = pp.id_permiso
+         JOIN public.privilegios v ON v.id_privilegio = pp.id_privilegio
+         ORDER BY p.nombre_permiso, v.nombre_privilegio`
+      )
+      : await pool.query(
+        `SELECT p.nombre_permiso AS modulo, v.nombre_privilegio AS privilegio
+         FROM public.roles_x_permisos rxp
+         JOIN public.permisos p ON p.id_permiso = rxp.id_permiso
+         JOIN public.privilegios v ON v.id_privilegio = rxp.id_privilegio
+         WHERE rxp.id_rol = $1
+         ORDER BY p.nombre_permiso, v.nombre_privilegio`,
+        [user.id_rol]
+      )
 
     const { contrasenia: _, rol_estado: __, nombre_rol: ___, ...usuarioSinContrasenia } = user
     const auth = process.env.JWT_SECRET
@@ -239,15 +254,25 @@ export async function getProductLots(request, response, next) {
               l.id_ubicacion, l.es_transformable, l.estado,
               COALESCE(dc.id_producto, dp.id_producto) AS id_producto,
               u.nombre_ubicacion, COALESCE(dc.id_compra, source_dc.id_compra) AS id_compra,
-              dp.id_produccion, pr.id_lote_origen
+              COALESCE(l.id_detalle_compra, source_dc.id_detalle_compra) AS id_detalle_compra_origen,
+              COALESCE(source_purchase.fecha_compra, direct_purchase.fecha_compra) AS fecha_compra_origen,
+              dp.id_produccion, pr.id_lote_origen, lote_origen.numero_lote AS numero_lote_origen,
+              CASE
+                WHEN l.fecha_vencimiento < CURRENT_DATE THEN 'Vencido'
+                WHEN l.cantidad_disponible <= 0 THEN 'Agotado'
+                WHEN l.estado THEN 'Disponible'
+                ELSE 'Inactivo'
+              END AS estado_lote
        FROM public.lotes l
        JOIN public.ubicaciones u ON u.id_ubicacion = l.id_ubicacion
        LEFT JOIN public.detalle_compra dc ON dc.id_detalle_compra = l.id_detalle_compra
+       LEFT JOIN public.compras direct_purchase ON direct_purchase.id_compra = dc.id_compra
        LEFT JOIN public.detalle_produccion dp ON dp.id_detalle_produccion = l.id_detalle_produccion
        LEFT JOIN public.produccion pr ON pr.id_produccion = dp.id_produccion
        LEFT JOIN public.lotes lote_origen ON lote_origen.id_lote = pr.id_lote_origen
        LEFT JOIN public.detalle_compra source_dc
          ON source_dc.id_detalle_compra = lote_origen.id_detalle_compra
+       LEFT JOIN public.compras source_purchase ON source_purchase.id_compra = source_dc.id_compra
        WHERE COALESCE(dc.id_producto, dp.id_producto) = $1
        ORDER BY l.fecha_vencimiento ASC, l.id_lote ASC`,
       [request.params.id]

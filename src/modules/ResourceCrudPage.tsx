@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import {
   ConfirmModal,
+  CancelBtn,
   EditBtn,
   Field,
   FilterPopover,
@@ -158,6 +159,8 @@ async function loadFkField(
     })
   } else if (field.key === 'id_producto_resultado') {
     filteredItems = items.filter(isFrozenPresentation)
+  } else if (field.activeOnly) {
+    filteredItems = items.filter(item => isActiveValue(item.estado))
   }
   const options = filteredItems.map(item => {
     const nombreCategoria = resolveCaliberName(item, categoryRows)
@@ -464,6 +467,12 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
       }
       if (field.type === 'email' && value && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(value))) {
         newErrors[field.key] = 'El correo electrónico no posee un formato válido.'
+      }
+      if (config.endpoint === 'clientes' && field.key === 'contrasenia' && value) {
+        const password = String(value)
+        if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+          newErrors[field.key] = 'La contraseña debe tener al menos 8 caracteres e incluir letras y números.'
+        }
       }
       if (field.type === 'url' && value && !safeImageUrl(value)) {
         newErrors[field.key] = 'Ingrese una URL de imagen válida que comience con http:// o https://.'
@@ -791,7 +800,7 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
       ) : (
         <>
           <div className="card table-scroll">
-            <table className="data-table">
+            <table className={`data-table${config.endpoint === 'categorias' ? ' category-data-table' : ''}`}>
               <thead>
                 <tr>
                   {config.columns.map(col => (
@@ -842,7 +851,7 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
                             {canView && <ViewBtn onClick={() => openDetail(row)} />}
                             {canUpdate && productionStatus === 'En proceso' && <EditBtn onClick={() => openEdit(row)} />}
                             {canAnular && productionStatus === 'En proceso' && (
-                              <TrashBtn title="Anular producción" onClick={() => setProductionCancel(row)} />
+                              <CancelBtn title="Anular producción" onClick={() => setProductionCancel(row)} />
                             )}
                             {canDelete && productionStatus === 'En proceso' && (
                               <TrashBtn title="Eliminar orden de producción" onClick={() => setConfirmDelete(row)} />
@@ -1020,7 +1029,7 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
       </Modal>
 
       {/* ── Detail modal ────────────────────────────────────────────────────── */}
-      <Modal open={modal === 'detail'} title={`Detalle de ${config.singular}`} onClose={() => setModal('')} wide={config.endpoint === 'produccion' || !!config.subResources?.length}>
+      <Modal open={modal === 'detail'} title={`Detalle de ${config.singular}`} onClose={() => setModal('')} wide={config.endpoint === 'productos' || config.endpoint === 'produccion' || !!config.subResources?.length}>
         {selected && (
           <>
             <div className="detail-grid">
@@ -1045,18 +1054,36 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
                 ) : productLots.length ? (
                   <div className="card table-scroll">
                     <table className="data-table">
-                      <thead><tr><th>Número de lote</th><th>Cantidad disponible</th><th>Ubicación</th><th>Vencimiento</th></tr></thead>
+                      <thead><tr><th>Lote</th><th>Origen</th><th>Cantidad disponible</th><th>Ubicación</th><th>Vencimiento</th><th>Estado</th></tr></thead>
                       <tbody>
-                        {productLots.map(lot => (
-                          <tr key={String(lot.id_lote)}>
-                            <td data-label="Número de lote">{String(lot.numero_lote ?? '—')}</td>
-                            <td data-label="Cantidad disponible">
-                              {Number(lot.cantidad_disponible ?? 0).toLocaleString('es-CO')} {String(selected.unidad_medida ?? '')}
-                            </td>
-                            <td data-label="Ubicación">{String(lot.nombre_ubicacion ?? '—')}</td>
-                            <td data-label="Vencimiento">{formatDate(lot.fecha_vencimiento, false)}</td>
-                          </tr>
-                        ))}
+                        {productLots.map(lot => {
+                          const status = String(lot.estado_lote ?? (Boolean(lot.estado) ? 'Disponible' : 'Inactivo'))
+                          const statusClass = status === 'Disponible' ? 'badge-green' : status === 'Vencido' ? 'badge-red' : 'badge-neutral'
+                          return (
+                            <tr key={String(lot.id_lote)}>
+                              <td data-label="Lote">
+                                <strong>{String(lot.numero_lote ?? '—')}</strong>
+                                <small style={{ display: 'block', color: 'var(--text-muted)' }}>ID #{String(lot.id_lote)}</small>
+                              </td>
+                              <td data-label="Origen">
+                                {lot.id_produccion != null && <strong style={{ display: 'block' }}>Producción #{String(lot.id_produccion)}</strong>}
+                                <span>{lot.id_compra == null ? 'Sin compra vinculada' : `Compra #${String(lot.id_compra)}`}</span>
+                                {lot.numero_lote_origen != null && (
+                                  <small style={{ display: 'block', color: 'var(--text-muted)' }}>Lote de origen: {String(lot.numero_lote_origen)}</small>
+                                )}
+                                {lot.fecha_compra_origen != null && (
+                                  <small style={{ display: 'block', color: 'var(--text-muted)' }}>Fecha: {formatDate(lot.fecha_compra_origen, true)}</small>
+                                )}
+                              </td>
+                              <td data-label="Cantidad disponible">
+                                {Number(lot.cantidad_disponible ?? 0).toLocaleString('es-CO')} {String(selected.unidad_medida ?? '')}
+                              </td>
+                              <td data-label="Ubicación">{String(lot.nombre_ubicacion ?? '—')}</td>
+                              <td data-label="Vencimiento">{formatDate(lot.fecha_vencimiento, false)}</td>
+                              <td data-label="Estado"><span className={`badge ${statusClass}`}>{status}</span></td>
+                            </tr>
+                          )
+                        })}
                       </tbody>
                     </table>
                   </div>
