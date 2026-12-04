@@ -64,6 +64,31 @@ describe('resource controller', () => {
       expect(response.status).toHaveBeenCalledWith(200)
     })
 
+    it('rejects the customer document in update bodies and updates editable fields by URL key', async () => {
+      const rejectedResponse = createResponse()
+      await updateResource({
+        params: { resource: 'clientes', id: '1012345678' },
+        body: { numero_documento: '1012345678', nombre_cliente: 'Nombre actualizado' },
+      }, rejectedResponse, vi.fn())
+
+      expect(rejectedResponse.status).toHaveBeenCalledWith(400)
+      expect(rejectedResponse.json).toHaveBeenCalledWith({ error: 'Campos no permitidos: numero_documento.' })
+      expect(pool.query).not.toHaveBeenCalled()
+
+      pool.query.mockResolvedValue({ rowCount: 1, rows: [{ numero_documento: '1012345678', nombre_cliente: 'Nombre actualizado' }] })
+      const response = createResponse()
+      await updateResource({
+        params: { resource: 'clientes', id: '1012345678' },
+        body: { nombre_cliente: 'Nombre actualizado', telefono: '3001234567' },
+      }, response, vi.fn())
+
+      const [sql, values] = pool.query.mock.calls[0]
+      expect(sql).toContain('UPDATE public.clientes SET nombre_cliente = $1, telefono = $2 WHERE numero_documento = $3')
+      expect(values).toEqual(['Nombre actualizado', '3001234567', '1012345678'])
+      expect(response.status).toHaveBeenCalledWith(200)
+      expect(response.json).toHaveBeenCalledWith({ data: { numero_documento: '1012345678', nombre_cliente: 'Nombre actualizado' } })
+    })
+
     it('hashes a new customer password when one is provided during an update', async () => {
       pool.query.mockResolvedValue({ rowCount: 1, rows: [{ numero_documento: '1012345678' }] })
       const response = createResponse()

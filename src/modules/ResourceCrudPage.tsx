@@ -524,6 +524,8 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
     if (config.payloadTransform) {
       payload = config.payloadTransform(payload, values)
     }
+    // The primary key identifies the row in the URL and is never an editable field.
+    if (modal === 'edit') delete payload[config.key]
 
     // Extra cross-field validation (e.g. peso_unidad_kg required for Congelada)
     if (config.extraValidate) {
@@ -968,6 +970,7 @@ export function ResourceCrudPage({ config, moduleName }: ResourceCrudPageProps) 
                     step={field.type === 'number' ? field.step : undefined}
                     autoComplete={field.autocomplete ?? 'off'}
                     name={`fresas_${config.endpoint}_${field.key}`}
+                    readOnly={modal === 'edit' && config.endpoint === 'clientes' && field.key === 'numero_documento'}
                     value={String(values[field.key] ?? '')}
                     onChange={e => {
                       let val: string | number = e.target.value
